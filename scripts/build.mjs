@@ -1,0 +1,41 @@
+import { readFile, writeFile, mkdir, cp } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+const outline = await readFile(path.join(root, 'docs/content-outline.md'), 'utf8');
+const segment = outline.split('## 5. สารบัญหน้าคู่มือ')[1].split('## 6.')[0];
+const groups = [];
+for (const block of segment.split('### ').slice(1)) {
+  const [title] = block.split('\n');
+  const topics = block.split('\n').filter(l => l.startsWith('| ') && !/^\| (หน้า|---)/.test(l)).map((l, i) => {
+    const [label, method, output] = l.split('|').slice(1, -1).map(s => s.trim());
+    const [name, level = 'ปานกลาง'] = label.split(' — ');
+    const prefix = name.match(/^(\d+\.\d+)(?: ([A-D]))?/);
+    const id = prefix ? prefix[1] + (prefix[2] ? '-' + prefix[2].toLowerCase() : '') : `s${groups.length}-${i}`;
+    return { id, title: name, level, method, output, group: groups.length, full: id === '2.3' };
+  });
+  groups.push({ title, topics });
+}
+const code = await readFile(path.join(root, 'assets/mapping-code.py'), 'utf8');
+const codeParts = code.split(/(?=^# [1-7]\))/m).filter(s => s.trim());
+const rows = [
+  ['healthy','healthy','keep',3369,'คงคลาสปกติ'],
+  ['bacterial dermatosis','bacterial_dermatosis','keep',2190,'คงกลุ่มเดิมและปรับรูปแบบชื่อ'],
+  ['fungal infection','fungal_infection','keep',2968,'คงกลุ่มเดิมและปรับรูปแบบชื่อ'],
+  ['ringworm','fungal_infection','merge',2362,'ใน Mapping โครงการจัดเป็นกลุ่มย่อยของ fungal infection'],
+  ['hypersensitivity','hypersensitivity','keep',601,'คงกลุ่มเป้าหมาย'],
+  ['hypersensitivity dermatitis','hypersensitivity','merge',1308,'Mapping โครงการจัดเข้ากลุ่ม hypersensitivity'],
+  ['hypersensitivity allergic dermatosis','hypersensitivity','merge',89,'Mapping โครงการจัดเข้ากลุ่ม hypersensitivity'],
+  ['demodicosis','demodicosis','keep',1724,'คงเป็นคลาสแยก'],
+  ['dermatitis','dermatitis','keep',1571,'คงคำกว้างเป็นคลาสแยก จัดการภาพข้ามคลาสในขั้นถัดไป'],
+  ['hotspot',null,'drop',96,'ข้อมูลน้อยตามเกณฑ์และขอบเขตที่โครงการเลือก'],
+  ['flea allergy',null,'drop',76,'ข้อมูลน้อยตามเกณฑ์และขอบเขตที่โครงการเลือก'],
+  ['mange',null,'drop',63,'ข้อมูลน้อยตามเกณฑ์และขอบเขตที่โครงการเลือก']
+];
+await mkdir(path.join(root, 'dist'), { recursive: true });
+for (const file of ['index.html', 'styles.css', 'app.js']) await cp(path.join(root,file), path.join(root,'dist',file));
+await cp(path.join(root,'assets'),path.join(root,'dist/assets'),{recursive:true});
+await cp(path.join(root,'docs'),path.join(root,'dist/docs'),{recursive:true});
+await writeFile(path.join(root,'dist/data.json'),JSON.stringify({groups,codeParts,rows,source:'อันจรืง_อ่านใช้_Dataset_DOG_image_2.ipynb',updated:'27 พฤศจิกายน 2026'}));
+await writeFile(path.join(root,'dist/.nojekyll'),'');
+console.log(`Built ${groups.length} groups / ${groups.flatMap(g=>g.topics).length} topic pages; detailed page 2.3.`);

@@ -1,3 +1,5 @@
+import { renderChapter } from './chapter-view.js';
+import { renderEvidence, renderNotes, renderFullCode, renderTopicPage, combinedCode } from './section-view.js';
 const $ = (q) => document.querySelector(q);
 const escape = (s='') => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const link = (t) => `#/step/${encodeURIComponent(t.id)}`;
@@ -5,13 +7,47 @@ let data, topics = [], current, searchQuery = '';
 let read = new Set();
 try { const saved=JSON.parse(localStorage.getItem('doopet-read-v1')||'[]'); if(Array.isArray(saved)) read=new Set(saved.filter(x=>typeof x==='string')); } catch {}
 const num = n => n.toLocaleString('en-US');
-const badge = (t) => `<span class="badge ${t.full?'':'outline'}">${t.full?'บทละเอียดพร้อมกราฟจริง':'สรุปขั้นตอน'}</span>`;
+const badge = (t) => `<span class="badge ${t.full?'':'outline'}">${t.full?'บทละเอียด':'หน้าสรุป'}</span>`;
+const titleOf = (id) => topics.find(t=>t.id===id)?.title || id;
+const nbOf = (id) => data.notebook?.topics?.[id];
+function extras(t){const n=nbOf(t.id);if(!n)return '';return renderEvidence(t.id,n,escape,{skipFigures:true,kicker:'หลักฐานเพิ่มเติมจาก Colab',heading:'ตาราง / ข้อความที่บันทึกใน Cell นี้'})+renderNotes(n,escape)+renderFullCode(t.id,n,escape,titleOf);}
+// สีประจำหมวดของ Sidebar: เตรียมข้อมูล / 1 EDA / 2 Clean (2A 2B 2D) / 3 EDA หลัง Clean / 4 ส่งออก
+const navCat = (title) => /^1\./.test(title) ? 'eda' : /^2/.test(title) ? 'clean' : /^3\./.test(title) ? 'after' : /^4\./.test(title) ? 'export' : 'prep';
 function nav() {
-  $('#nav').innerHTML = `<a class="nav-home ${!current?'active':''}" href="#/">ภาพรวม Timeline</a>` + data.groups.map(g=>{
-    const ts=g.topics.filter(t=>`${t.title} ${t.method} ${t.output}`.toLowerCase().includes(searchQuery.toLowerCase()));
-    return ts.length ? `<p class="nav-group">${escape(g.title)}</p>`+ts.map(t=>`<a class="nav-topic ${current?.id===t.id?'active':''}" href="${link(t)}" ${current?.id===t.id?'aria-current="page"':''}>${escape(t.title)}${t.full?'<small>กราฟจริง · Mapping · โค้ด · ซ้อมตอบ</small>':''}${read.has(t.id)?'<small>อ่านแล้ว</small>':''}</a>`).join('') : '';
+  const box=$('#nav'), keep=box.scrollTop;
+  const q=searchQuery.toLowerCase();
+  box.innerHTML = `<a class="nav-home ${!current?'active':''}" href="#/" ${!current?'aria-current="page"':''}>ภาพรวม Timeline</a>` + data.groups.map(g=>{
+    const ts=g.topics.filter(t=>`${t.title} ${t.method} ${t.output}`.toLowerCase().includes(q));
+    return ts.length ? `<section class="nav-box cat-${navCat(g.title)}" aria-label="${escape(g.title)}"><p class="nav-group">${escape(g.title)}</p>`+ts.map(t=>`<a class="nav-topic ${current?.id===t.id?'active':''}" href="${link(t)}" ${current?.id===t.id?'aria-current="page"':''}><span class="nav-title">${escape(t.title)}</span>${t.full?'<small>หลักฐาน · โค้ด · ซ้อมตอบ</small>':''}${read.has(t.id)?'<small class="nav-read">✓ อ่านแล้ว</small>':''}</a>`).join('')+'</section>' : '';
   }).join('');
-  if (searchQuery && !topics.some(t=>`${t.title} ${t.method} ${t.output}`.toLowerCase().includes(searchQuery.toLowerCase()))) $('#nav').insertAdjacentHTML('beforeend','<p class="empty">ไม่พบหัวข้อ ลองคำว่า MD5 หรือคลาส</p>');
+  if (searchQuery && !topics.some(t=>`${t.title} ${t.method} ${t.output}`.toLowerCase().includes(q))) box.insertAdjacentHTML('beforeend','<p class="empty">ไม่พบหัวข้อ ลองคำว่า MD5 หรือคลาส</p>');
+  box.scrollTop=keep;
+  placeTab();
+}
+// แท็บ Active ที่ยื่นออกนอก Sidebar: วาดบนชั้น Overlay (aria-hidden, ไม่ใช่ลิงก์) นอก Scroll Container จึงไม่ถูก overflow ตัด
+// ตำแหน่งตามแถว Active จริง และตัดให้อยู่ในช่วงที่ #nav มองเห็น
+const wideNav = () => matchMedia('(min-width:761px)').matches;
+function placeTab(){
+  const tab=$('#nav-tab'), a=$('#nav .nav-topic.active, #nav .nav-home.active');
+  if(!tab) return;
+  tab.classList.remove('focus');
+  if(!a || !wideNav()){tab.hidden=true;return;}
+  const r=a.getBoundingClientRect(), n=$('#nav').getBoundingClientRect(), side=$('#sidebar').getBoundingClientRect();
+  const cut=(x)=>Math.max(0,Math.round(x));
+  const top=cut(n.top-r.top), bottom=cut(r.bottom-n.bottom);
+  if(top+bottom>=r.height-2){tab.hidden=true;return;}
+  const width=Math.round(side.right-r.left+22);
+  tab.className='nav-tab '+(a.closest('.nav-box')?.className.match(/cat-\w+/)?.[0]||'cat-home')+(document.activeElement===a?' focus':'');
+  tab.innerHTML=a.innerHTML;
+  Object.assign(tab.style,{left:r.left+'px',top:r.top+'px',width:width+'px',height:r.height+'px',paddingRight:(width-r.width+10)+'px',clipPath:`inset(${top}px -14px ${bottom}px -6px)`});
+  tab.hidden=false;
+}
+function showActive(){
+  const a=$('#nav .active'), n=$('#nav');
+  if(!a) return;
+  const r=a.getBoundingClientRect(), b=n.getBoundingClientRect();
+  if(r.bottom<b.top || r.top>b.bottom) a.scrollIntoView({block:'center'});
+  placeTab();
 }
 function closeMenu(){document.body.classList.remove('nav-open');$('#menu').setAttribute('aria-expanded','false');$('#shade').hidden=true;}
 function source(){return `<div class="source-box">ต้นฉบับ: ${escape(data.source)}<br>ตรวจเนื้อหา ${data.updated} · ผลตัวเลขและกราฟเป็น Saved Output ไม่ได้รัน Dataset ใหม่<br><a href="docs/content-outline.md" download>ดาวน์โหลดโครงเนื้อหา Markdown</a> · <a href="docs/website-spec.md" download>โครงสร้างเว็บ</a></div>`;}
@@ -19,7 +55,7 @@ function home(){
   const all=topics.length, done=topics.filter(t=>read.has(t.id)).length;
   $('#main').innerHTML=`<section class="hero"><p class="eyebrow">DOO-PET / DATA PREPARATION</p><h1>เข้าใจทุกขั้นตอน<br>จากข้อมูลดิบสู่ Dataset พร้อมใช้</h1><p class="lead">คู่มือ Colab ที่เรียงงานให้เป็นเรื่องเดียวกัน เลือกอ่านทีละขั้น ดูเหตุผล ผลลัพธ์ และเปิดโค้ดเฉพาะส่วนที่อยากเข้าใจ</p><div class="hero-bottom"><a class="button primary" href="#/step/2.3">เปิดบทตัวอย่าง 2.3</a><a class="button secondary" href="#/step/${encodeURIComponent(topics[0].id)}">เริ่มอ่านตาม Timeline</a></div></section>
   <div class="facts"><div class="fact"><strong>${data.groups.length}</strong><span>หมวดการทำงาน</span></div><div class="fact"><strong>${all}</strong><span>หัวข้อในคู่มือ</span></div><div class="fact"><strong>${done}/${all}</strong><span>หัวข้อที่อ่านแล้ว</span></div></div>
-  <div class="note">เริ่มอ่านได้ทั้งเล่มในระดับสรุป · <strong>หน้า 2.3</strong> เป็นบทต้นแบบที่มีตาราง กราฟต้นฉบับ โค้ดแยกช่วง และคำถามซ้อมตอบ รายละเอียดพร้อมกราฟของหัวข้ออื่นจะเติมในรอบต่อไป</div>
+  <div class="note">ทุกหัวข้อมี <strong>กราฟ/ตารางจริงจาก Colab</strong> (ถ้า Cell นั้นมีผลลัพธ์) และปุ่ม <strong>ดูโค้ดทั้งหมดของส่วนนี้</strong> · บทที่อธิบายละเอียดที่สุด: 1.6 MD5 · 2.3 จัดคลาส · 2.4 · 2.5 pHash · 2.6 สร้างกลุ่ม · 2.7 · 2.9 Clean A–D · ${topics.filter(t=>t.full).length}/${topics.length} หัวข้อเป็นบทละเอียด</div>
   <div class="section-title"><h2>Timeline ของงานที่ทำ</h2><span>เลือกหมวด หรือเปิดหัวข้อย่อยได้ทันที</span></div><div class="timeline">${data.groups.map((g,i)=>`<section class="timeline-card"><span class="chapter-mark">${i+1}</span><div><h3>${escape(g.title)}</h3><p>${['รับข้อมูล เก็บที่มา และเตรียมเครื่องมือก่อนสำรวจ','สำรวจคุณภาพ ขนาด คลาส และภาพซ้ำก่อนตัดสินใจ','จัดชื่อและขอบเขตคลาสให้ใช้ร่วมกันได้','แยกไฟล์เหมือน ภาพคล้าย และกลุ่มที่ข้ามคลาส','ลงมือย้ายภาพ พร้อมตรวจและบันทึกเหตุผล','สำรวจชุดที่เหลือและเทียบก่อน–หลัง','ส่งต่อภาพพร้อม Manifest และตรวจความครบ'][i]}</p><div class="topic-links">${g.topics.map(t=>`<a class="${t.full?'featured':''}" href="${link(t)}">${escape(t.title)}</a>`).join('')}</div></div></section>`).join('')}</div>${source()}`;
 }
 function pager(t){const i=topics.indexOf(t);return `<nav class="pager" aria-label="อ่านหัวข้อถัดไป">${i>0?`<a href="${link(topics[i-1])}"><small>หัวข้อก่อนหน้า</small>${escape(topics[i-1].title)}</a>`:'<span></span>'}${i<topics.length-1?`<a href="${link(topics[i+1])}"><small>หัวข้อถัดไป</small>${escape(topics[i+1].title)}</a>`:'<a href="#/">กลับ Timeline</a>'}</nav>`;}
@@ -58,7 +94,7 @@ function mapping(t){
  <div class="note warning"><strong>สถานะหลักฐาน:</strong> เหตุผล Mapping แสดงตามโค้ดโครงการ ไม่ใช่ข้อยืนยันทางการแพทย์ ในต้นฉบับที่ตรวจยังไม่มีเอกสารนิยามแนบครบให้ยืนยันเหตุผลทุกกลุ่ม ต้องเติมแหล่งที่ใช้จริงก่อนอ้างว่าได้ตรวจเอกสารแล้ว</div>
  <section class="panel"><p class="mini-heading">เข้าใจวิธีทำ</p><h2>เปิดโค้ดทีละช่วง</h2><p>โค้ดถอดจาก Cell 2.3 ของต้นฉบับ แต่ละส่วนพับไว้เพื่อให้อ่านเหตุผลก่อนรายละเอียด</p>${data.codeParts.map((code,i)=>`<details><summary>${escape(code.split('\n')[0].replace(/^#\s*/,''))}</summary><div class="code-toolbar"><span>Python · ส่วน ${i+1}/${data.codeParts.length}</span><button class="copy" data-copy="${i}">คัดลอกโค้ด</button></div><pre><code>${escape(code)}</code></pre></details>`).join('')}<p class="caption"><a href="assets/mapping-code.py" download>ดาวน์โหลดโค้ด Cell 2.3 ทั้งหมด</a> · อ่านประกอบเท่านั้น เว็บไม่รันโค้ด Python</p></section>
  <details><summary>ข้อมูลเข้า–ออก และไฟล์ที่ส่งต่อ</summary><div class="detail-body"><p><strong>รับเข้า:</strong> ok ที่มี path, md5, w, h, ds, src, cls, cls_norm, orig_split และ OUT/PALETTE/savefig</p><p><strong>สร้างคอลัมน์:</strong> cls_final = ชื่อปลายทาง, map_action = keep/merge/drop, grp = รหัสกลุ่ม, is_dropcls = ธงคลาสที่ตัด</p><p><strong>ส่งออก:</strong> class_mapping.csv, inventory_mapped.csv และกราฟ 24_class_mapping_before_after</p><p><strong>ข้อควรจำ:</strong> before/after ใน Cell นี้เป็นตารางสำหรับวาดกราฟ ไม่ใช่ before ที่โหลดใหม่จาก CSV ในขั้น 3.1</p></div></details>
- <section class="panel quiz"><p class="mini-heading">ถ้าอาจารย์ถาม</p><h2>ลองตอบก่อนเปิดเฉลย</h2>${questions.map(([q,a])=>`<details><summary>${escape(q)}</summary><div class="detail-body">${escape(a)}</div></details>`).join('')}<details><summary>เล่าขั้นนี้ใน 30 วินาที</summary><div class="detail-body">ผมนำชื่อคลาสจากหลายแหล่งมาปรับการสะกดและเปิดดูตัวอย่างก่อน จากนั้นกำหนด CLASS_MAP ว่าจะเก็บ รวม หรือตัดชื่อไหนตามขอบเขตโครงการ ได้กลุ่มเป้าหมาย 6 คลาส พร้อมบันทึกเหตุผลและตาราง Mapping ขั้นนี้ยังไม่ลบภาพซ้ำหรือย้ายภาพจริง แต่ส่งรหัสกลุ่มไปใช้ตรวจซ้ำและ Clean ต่อครับ</div></details></section>${source()}${pager(t)}`;
+ <section class="panel quiz"><p class="mini-heading">ถ้าอาจารย์ถาม</p><h2>ลองตอบก่อนเปิดเฉลย</h2>${questions.map(([q,a])=>`<details><summary>${escape(q)}</summary><div class="detail-body">${escape(a)}</div></details>`).join('')}<details><summary>เล่าขั้นนี้ใน 30 วินาที</summary><div class="detail-body">ผมนำชื่อคลาสจากหลายแหล่งมาปรับการสะกดและเปิดดูตัวอย่างก่อน จากนั้นกำหนด CLASS_MAP ว่าจะเก็บ รวม หรือตัดชื่อไหนตามขอบเขตโครงการ ได้กลุ่มเป้าหมาย 6 คลาส พร้อมบันทึกเหตุผลและตาราง Mapping ขั้นนี้ยังไม่ลบภาพซ้ำหรือย้ายภาพจริง แต่ส่งรหัสกลุ่มไปใช้ตรวจซ้ำและ Clean ต่อครับ</div></details></section>${extras(t)}${source()}${pager(t)}`;
  table();
 }
 function route(){
@@ -66,8 +102,11 @@ function route(){
  let id='';try{id=decodeURIComponent(location.hash.replace(/^#\/step\//,''));}catch{}
  current=topics.find(t=>t.id===id);
  if(location.hash && !['#','#/'].includes(location.hash) && !current){$('#main').innerHTML='<div class="not-found"><h1>ไม่พบหัวข้อนี้</h1><p>เลือกหัวข้อจากสารบัญ หรือกลับไปเริ่มที่ Timeline</p><a class="button dark" href="#/">กลับ Timeline</a></div>';}
- else if(current?.full)mapping(current);else if(current)overview(current);else home();
- nav();closeMenu();window.scrollTo({top:0,behavior:'instant'});$('#main').focus({preventScroll:true});
+ else if(current?.id==='2.3')mapping(current);
+ else if(current && data.chapters?.[current.id])$('#main').innerHTML=title(current)+renderChapter(data.chapters[current.id],current.id,escape)+extras(current)+source()+pager(current);
+ else if(current && data.topicContent?.[current.id] && nbOf(current.id))$('#main').innerHTML=title(current)+renderTopicPage(current.id,data.topicContent[current.id],nbOf(current.id),escape,titleOf)+source()+pager(current);
+ else if(current)overview(current);else home();
+ nav();closeMenu();showActive();window.scrollTo({top:0,behavior:'instant'});$('#main').focus({preventScroll:true});
  document.title=current?`${current.title} · Doo-Pet Guide`:'Timeline · Doo-Pet Colab Guide';
 }
 function search(){
@@ -77,14 +116,30 @@ function search(){
  $('#main').innerHTML=`<p class="eyebrow">ค้นหาคู่มือ</p><h1>ผลการค้นหา</h1><p class="lead">พบ ${found.length} หัวข้อสำหรับ “${escape(searchQuery)}”</p><div class="search-result">${found.map(t=>`<a class="timeline-card" href="${link(t)}"><span class="chapter-mark">${t.group+1}</span><div><h3>${escape(t.title)}</h3><p>${escape(t.method)}</p></div></a>`).join('')||'<p class="empty">ลองคำสั้น ๆ เช่น MD5, pHash, คลาส หรือ ZIP</p>'}</div>`;
 }
 $('#search').addEventListener('input',search);
-$('#menu').addEventListener('click',()=>{const open=document.body.classList.toggle('nav-open');$('#menu').setAttribute('aria-expanded',String(open));$('#shade').hidden=!open;});
+$('#menu').addEventListener('click',()=>{const open=document.body.classList.toggle('nav-open');$('#menu').setAttribute('aria-expanded',String(open));$('#shade').hidden=!open;if(open)requestAnimationFrame(showActive);});
 $('#shade').addEventListener('click',closeMenu);
+$('#nav').addEventListener('scroll',()=>requestAnimationFrame(placeTab),{passive:true});
+window.addEventListener('resize',()=>requestAnimationFrame(placeTab));
+$('#nav').addEventListener('focusin',placeTab);$('#nav').addEventListener('focusout',()=>setTimeout(placeTab));
+if('ResizeObserver' in window)new ResizeObserver(()=>placeTab()).observe($('#nav'));
+document.fonts?.ready.then(placeTab);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();});
 document.addEventListener('click',async e=>{
  const filter=e.target.closest('[data-filter]');if(filter){document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b===filter)));table(filter.dataset.filter);}
  const mark=e.target.closest('[data-read]');if(mark){const id=mark.dataset.read;read.has(id)?read.delete(id):read.add(id);try{localStorage.setItem('doopet-read-v1',JSON.stringify([...read]));}catch{}mark.textContent=read.has(id)?'✓ อ่านแล้ว':'ทำเครื่องหมายอ่านแล้ว';mark.setAttribute('aria-pressed',String(read.has(id)));nav();}
  const copy=e.target.closest('[data-copy]');if(copy){try{await navigator.clipboard.writeText(data.codeParts[Number(copy.dataset.copy)]);copy.textContent='คัดลอกแล้ว';}catch{copy.textContent='เลือกข้อความเพื่อคัดลอก';}}
- if(e.target.closest('#open-graph'))$('#graph-dialog').showModal();
+ const chapterCopy=e.target.closest('[data-chapter-copy]');if(chapterCopy){try{await navigator.clipboard.writeText(data.chapters[chapterCopy.dataset.chapter].codeParts[Number(chapterCopy.dataset.chapterCopy)]);chapterCopy.textContent='คัดลอกแล้ว';}catch{chapterCopy.textContent='เลือกข้อความเพื่อคัดลอก';}}
+ const graph=e.target.closest('[data-graph]');
+ if(graph && ['phash.png','clusters.png'].includes(graph.dataset.graph)){const d=$('#graph-dialog');d.classList.remove('fit');$('#zoom-toggle').textContent='พอดีจอ';$('#graph-title').textContent=graph.dataset.graphTitle;d.querySelector('img').src='assets/'+graph.dataset.graph;d.querySelector('img').alt=graph.dataset.graphTitle;d.showModal();}
+ if(e.target.closest('#open-graph')){const d=$('#graph-dialog');d.classList.remove('fit');$('#zoom-toggle').textContent='พอดีจอ';$('#graph-title').textContent='กราฟต้นฉบับจาก Colab · ขั้น 2.3';d.querySelector('img').src='assets/class-mapping.png';d.querySelector('img').alt='กราฟก่อนและหลังจัดคลาส';d.showModal();}
+ const zoom=e.target.closest('[data-zoom-src]');
+ if(zoom){const d=$('#graph-dialog'),img=d.querySelector('img');$('#graph-title').textContent=zoom.dataset.zoomTitle;img.src=zoom.dataset.zoomSrc;img.alt=zoom.dataset.zoomTitle;const fit=innerWidth>=700;d.classList.toggle('fit',fit);$('#zoom-toggle').textContent=fit?'ดูขนาดจริง':'พอดีจอ';d.showModal();}
+ if(e.target.closest('#zoom-toggle')){const d=$('#graph-dialog');const fit=d.classList.toggle('fit');$('#zoom-toggle').textContent=fit?'ดูขนาดจริง':'พอดีจอ';}
+ if(e.target.id==='graph-dialog')$('#graph-dialog').close();
+ const copyText=async(el,text)=>{let ok=false;try{await navigator.clipboard.writeText(text);ok=true;}catch{const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(ta);ta.select();try{ok=document.execCommand('copy');}catch{}ta.remove();}el.textContent=ok?'คัดลอกแล้ว':'เลือกข้อความเพื่อคัดลอก';};
+ const all=e.target.closest('[data-copy-all]');if(all)await copyText(all,combinedCode(all.dataset.copyAll,nbOf(all.dataset.copyAll),data.notebook.source.file));
+ const cell=e.target.closest('[data-copy-cell]');if(cell){const [id,i]=cell.dataset.copyCell.split('|');await copyText(cell,nbOf(id).cells[Number(i)].code);}
+ const part=e.target.closest('[data-copy-part]');if(part){const [id,ci,pi]=part.dataset.copyPart.split('|');await copyText(part,nbOf(id).cells[Number(ci)].parts[Number(pi)]);}
  if(e.target.closest('#close-graph'))$('#graph-dialog').close();
 });
 window.addEventListener('hashchange',route);

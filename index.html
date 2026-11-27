@@ -14,13 +14,14 @@
     <nav id="nav" aria-label="หัวข้อทั้งหมด"></nav>
     <div class="side-note">เรียนรู้จากงานที่ทำจริง<br><span>Notebook ฉบับ 27 พ.ย. 2026</span></div>
   </aside>
+  <div id="nav-tab" class="nav-tab" aria-hidden="true" hidden></div>
   <div id="shade" hidden></div>
   <div class="shell">
     <header><button class="menu-button" id="menu" aria-label="เปิดสารบัญ" aria-expanded="false">☰</button><span>คู่มือเตรียมและทำความสะอาดข้อมูล</span><a href="https://github.com/Iizensx/doo-pet-colab-guide" target="_blank" rel="noopener">GitHub</a></header>
     <main id="main" tabindex="-1"><p class="loading">กำลังเปิดคู่มือ…</p></main>
     <footer>DOO-PET / LEARNING NOTES <span>อธิบายโค้ดตามต้นฉบับ · ไม่รันหรือแก้ Dataset ผ่านเว็บ</span></footer>
   </div>
-  <dialog id="graph-dialog" aria-labelledby="graph-title"><div class="dialog-head"><h2 id="graph-title">กราฟต้นฉบับจาก Colab · ขั้น 2.3</h2><button id="close-graph" class="button">ปิด</button></div><img src="assets/class-mapping.png" alt="กราฟแท่งซ้อนเปรียบเทียบ 12 ชื่อเดิมกับ 6 คลาสหลัง Mapping"></dialog>
+  <dialog id="graph-dialog" aria-labelledby="graph-title"><div class="dialog-head"><h2 id="graph-title">กราฟต้นฉบับจาก Colab · ขั้น 2.3</h2><div class="dialog-actions"><button id="zoom-toggle" class="button">ดูขนาดจริง</button><button id="close-graph" class="button">ปิด</button></div></div><p class="dialog-hint">เลื่อนภาพได้ทั้งแนวตั้งและแนวนอน · กด Esc หรือพื้นหลังเพื่อปิด</p><img src="assets/class-mapping.png" alt="กราฟแท่งซ้อนเปรียบเทียบ 12 ชื่อเดิมกับ 6 คลาสหลัง Mapping"></dialog>
   <script type="module" src="app.js"></script>
 </body>
 </html>

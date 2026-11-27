@@ -1,7 +1,11 @@
 import { readFile, writeFile, mkdir, cp } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { chapters } from '../content/chapters.mjs';
+import { topics as topicContent } from '../content/topics.mjs';
+import { combinedCode } from '../section-view.js';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+const notebook = JSON.parse(await readFile(path.join(root, 'content/notebook-import.json'), 'utf8'));
 const outline = await readFile(path.join(root, 'docs/content-outline.md'), 'utf8');
 const segment = outline.split('## 5. สารบัญหน้าคู่มือ')[1].split('## 6.')[0];
 const groups = [];
@@ -12,12 +16,17 @@ for (const block of segment.split('### ').slice(1)) {
     const [name, level = 'ปานกลาง'] = label.split(' — ');
     const prefix = name.match(/^(\d+\.\d+)(?: ([A-D]))?/);
     const id = prefix ? prefix[1] + (prefix[2] ? '-' + prefix[2].toLowerCase() : '') : `s${groups.length}-${i}`;
-    return { id, title: name, level, method, output, group: groups.length, full: id === '2.3' };
+    return { id, title: name, level, method, output, group: groups.length, full: (id === '2.3' || Boolean(chapters[id]) || Boolean(topicContent[id])) && Boolean(notebook.topics[id]) };
   });
   groups.push({ title, topics });
 }
 const code = await readFile(path.join(root, 'assets/mapping-code.py'), 'utf8');
 const codeParts = code.split(/(?=^# [1-7]\))/m).filter(s => s.trim());
+for (const chapter of Object.values(chapters)) {
+  const source = await readFile(path.join(root, 'assets', chapter.codeFile), 'utf8');
+  chapter.codeParts = source.split(/(?=^# \d+\))/m).filter(s => s.trim());
+  if (chapter.partIndices?.some(i => !chapter.codeParts[i])) throw new Error('Missing code section: '+chapter.codeFile);
+}
 const rows = [
   ['healthy','healthy','keep',3369,'คงคลาสปกติ'],
   ['bacterial dermatosis','bacterial_dermatosis','keep',2190,'คงกลุ่มเดิมและปรับรูปแบบชื่อ'],
@@ -33,9 +42,14 @@ const rows = [
   ['mange',null,'drop',63,'ข้อมูลน้อยตามเกณฑ์และขอบเขตที่โครงการเลือก']
 ];
 await mkdir(path.join(root, 'dist'), { recursive: true });
-for (const file of ['index.html', 'styles.css', 'app.js']) await cp(path.join(root,file), path.join(root,'dist',file));
+for (const t of groups.flatMap(g => g.topics)) if (!notebook.topics[t.id]) throw new Error('หัวข้อไม่มีข้อมูลจาก Notebook: ' + t.id);
+for (const [id, t] of Object.entries(notebook.topics)) for (const o of t.outputs) if (o.kind === 'figure') await readFile(path.join(root, o.src)).catch(() => { throw new Error(`ไม่พบไฟล์กราฟ ${o.src} (${id})`); });
+for (const file of ['index.html', 'styles.css', 'app.js', 'chapter-view.js', 'section-view.js']) await cp(path.join(root,file), path.join(root,'dist',file));
 await cp(path.join(root,'assets'),path.join(root,'dist/assets'),{recursive:true});
 await cp(path.join(root,'docs'),path.join(root,'dist/docs'),{recursive:true});
-await writeFile(path.join(root,'dist/data.json'),JSON.stringify({groups,codeParts,rows,source:'อันจรืง_อ่านใช้_Dataset_DOG_image_2.ipynb',updated:'27 พฤศจิกายน 2026'}));
+await mkdir(path.join(root,'dist/code'),{recursive:true});
+for (const [id,t] of Object.entries(notebook.topics)) await writeFile(path.join(root,'dist/code',id+'.py'),combinedCode(id,t,notebook.source.file));
+await writeFile(path.join(root,'dist/data.json'),JSON.stringify({groups,codeParts,rows,chapters,topicContent,notebook,source:'อันจรืง_อ่านใช้_Dataset_DOG_image_2.ipynb',updated:'27 พฤศจิกายน 2026'}));
 await writeFile(path.join(root,'dist/.nojekyll'),'');
-console.log(`Built ${groups.length} groups / ${groups.flatMap(g=>g.topics).length} topic pages; detailed page 2.3.`);
+const all = groups.flatMap(g=>g.topics);
+console.log(`Built ${groups.length} groups / ${all.length} topic pages; ${all.filter(t=>t.full).length} detailed pages; ${Object.values(notebook.topics).flatMap(t=>t.outputs).filter(o=>o.kind==='figure').length} figures; code files ${Object.keys(notebook.topics).length}.`);

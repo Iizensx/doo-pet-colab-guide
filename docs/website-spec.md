@@ -41,6 +41,13 @@ Static HTML/CSS/JavaScript; Build ด้วย Node.js 20 ขึ้นไป ไ
 
 Build และ Node tests ตรวจสารบัญ ID ยอด Mapping โค้ด 7 ช่วง และ PNG ตรงกับ Build; ตรวจ JavaScript syntax และ HTTP ของไฟล์หลัก ไม่อ้างว่า Browser QA ผ่านหากไม่มีเครื่องมือ Browser
 
+## Part 2 (v0.4)
+
+- Route: `#/part-2` (Timeline) และ `#/part-2/step/<id>` · Part 1 คง `#/` และ `#/step/<id>`
+- ข้อมูล: content/part2/notebook-map.mjs (Cell), content/part2/topics.mjs (กลุ่มหัวข้อ + คำอธิบาย), content/part2/notebook-import.json (สร้างโดย import --part 2)
+- แยกจาก Part 1: Notebook, ภาพ (assets/colab-part2), ไฟล์โค้ดดาวน์โหลด (dist/code/part-2), localStorage อ่านแล้ว (doopet-read-part2-v1)
+- ข้อมูลที่ Notebook ไม่ได้บันทึก (ผลทดลองโมเดล เหตุผลของเป้าหมาย 2,000 และเกณฑ์) แสดงเป็น “รอข้อมูลจาก Notebook รอบใหม่”
+
 ## ข้อมูลจาก Notebook (v0.3)
 
 - content/notebook-map.mjs: หัวข้อ → Cell ID, Output ที่ใช้, Dependency, หมายเหตุ และภาพที่ระงับไว้

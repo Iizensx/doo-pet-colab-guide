@@ -40,13 +40,16 @@ export function renderNotes(t, e) {
   return `<div class="note warning"><strong>หมายเหตุความสอดคล้องระหว่างโค้ดกับ Output</strong><ul class="read-graph">${t.notes.map((n) => `<li>${e(n)}</li>`).join('')}</ul></div>`;
 }
 
-export function renderFullCode(id, t, e, titleOf = (x) => x) {
+// ctx: codeBase = โฟลเดอร์ไฟล์ .py ของ Part นั้น, stepHref = ลิงก์หัวข้อของ Part นั้น (ค่าเริ่มต้นคือ Part 1)
+const CTX = { codeBase: 'code/', stepHref: (id) => `#/step/${encodeURIComponent(id)}` };
+export function renderFullCode(id, t, e, titleOf = (x) => x, ctx = CTX) {
   if (!t) return '';
+  ctx = { ...CTX, ...ctx };
   const lines = t.cells.reduce((s, c) => s + c.lines, 0);
-  const deps = t.deps.length ? `<ul class="deps">${t.deps.map(([d, why]) => `<li><a href="#/step/${encodeURIComponent(d)}">${e(titleOf(d))}</a> — ${e(why)}</li>`).join('')}</ul>` : '<p>ไม่มี Cell ที่ต้องรันก่อน</p>';
+  const deps = t.deps.length ? `<ul class="deps">${t.deps.map(([d, why]) => `<li><a href="${e(ctx.stepHref(d))}">${e(titleOf(d))}</a> — ${e(why)}</li>`).join('')}</ul>` : '<p>ไม่มี Cell ที่ต้องรันก่อน</p>';
   const masked = t.cells.some((c) => c.masked) ? '<p class="note warning">มีค่าที่ปิดบังในโค้ดของหัวข้อนี้ (แสดงเป็น ***ปิดบัง***)</p>' : '';
   return `<section class="panel full-code"><p class="mini-heading">โค้ดต้นฉบับ</p><h2>โค้ดทั้งหมดของส่วนนี้</h2><div class="dep-box"><strong>ต้องรันก่อน (Dependency)</strong>${deps}<p class="caption">โค้ดแต่ละหัวข้อใช้ตัวแปรจาก Cell ก่อนหน้า ไม่จำเป็นต้องรันแยกได้ · เว็บแสดงเป็นข้อความ ไม่รันโค้ด</p></div>${masked}
-  <details class="code-all"><summary>ดูโค้ดทั้งหมดของส่วนนี้ <small>${t.cells.length} Cell · ${lines} บรรทัด</small></summary><div class="code-toolbar"><span>Python / Colab · เรียงตาม Notebook</span><span class="code-actions"><button class="copy" data-copy-all="${e(id)}">คัดลอกโค้ดทั้งหมด</button><a class="copy" href="code/${e(id)}.py" download="doo-pet-${e(id)}.py">ดาวน์โหลด .py</a></span></div>
+  <details class="code-all"><summary>ดูโค้ดทั้งหมดของส่วนนี้ <small>${t.cells.length} Cell · ${lines} บรรทัด</small></summary><div class="code-toolbar"><span>Python / Colab · เรียงตาม Notebook</span><span class="code-actions"><button class="copy" data-copy-all="${e(id)}">คัดลอกโค้ดทั้งหมด</button><a class="copy" href="${e(ctx.codeBase)}${e(id)}.py" download="doo-pet-${e(ctx.codeBase.includes('part-2') ? 'part2-' : '')}${e(id)}.py">ดาวน์โหลด .py</a></span></div>
   ${t.cells.map((c, i) => `<div class="code-cell"><div class="code-cell-head"><strong>Cell ${i + 1}/${t.cells.length}</strong><span>ลำดับที่ ${c.position} ใน Notebook · Cell ID <code>${e(c.id)}</code> · execution ${c.execution ?? 'ไม่มี'} · ${c.lines} บรรทัด</span><button class="copy" data-copy-cell="${e(id)}|${i}">คัดลอก Cell นี้</button></div><pre><code>${e(c.code)}</code></pre></div>`).join('')}</details></section>`;
 }
 
@@ -58,7 +61,7 @@ export function renderSegments(id, t, e) {
   }).join('')}`).join('')}</section>`;
 }
 
-export function renderTopicPage(id, c, t, e, titleOf) {
+export function renderTopicPage(id, c, t, e, titleOf, ctx = CTX) {
   const list = (xs) => `<ul class="read-graph">${xs.map((x) => `<li>${e(x)}</li>`).join('')}</ul>`;
   return `<p class="lead">${e(c.lead)}</p>
   ${c.facts?.length ? `<div class="facts">${c.facts.map(([n, l]) => `<div class="fact"><strong>${e(n)}</strong><span>${e(l)}</span></div>`).join('')}</div>` : ''}
@@ -67,7 +70,7 @@ export function renderTopicPage(id, c, t, e, titleOf) {
   ${renderEvidence(id, t, e, { figures: c.figures })}
   <section class="panel"><p class="mini-heading">พบอะไร และตัดสินใจอย่างไร</p><h2>สิ่งที่ได้จากผลลัพธ์</h2>${list(c.findings)}${c.decision ? `<div class="note"><strong>การตัดสินใจ:</strong> ${e(c.decision)}</div>` : ''}</section>
   ${renderNotes(t, e)}
-  ${renderFullCode(id, t, e, titleOf)}
+  ${renderFullCode(id, t, e, titleOf, ctx)}
   ${renderSegments(id, t, e)}
   <details><summary>Library และคำสั่งที่ใช้</summary><div class="detail-body"><div class="table-scroll"><table><thead><tr><th scope="col">เครื่องมือ</th><th scope="col">หน้าที่</th></tr></thead><tbody>${c.libs.map(([a, b]) => `<tr><td><code>${e(a)}</code></td><td>${e(b)}</td></tr>`).join('')}</tbody></table></div></div></details>
   <details><summary>Input / Output ของขั้นนี้</summary><div class="detail-body"><p><strong>รับเข้า:</strong> ${e(c.io[0])}</p><p><strong>ส่งออก:</strong> ${e(c.io[1])}</p></div></details>

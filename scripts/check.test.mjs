@@ -155,3 +155,64 @@ test('2.9 A–D แบ่ง Output ของ Cell เดียวกันต�
  assert.equal(nb.topics['2.10'].outputs.filter(o=>o.kind==='figure').length,0);
  assert.ok(nb.topics['2.10'].outputs.some(o=>o.text?.includes('0 คู่')));
 });
+
+// ---------- v0.4: Part 2 (Notebook รอบเพิ่ม Dataset) แยกจาก Part 1 ----------
+const p2=data.part2;
+test('Part 2 มีข้อมูลแยก: Notebook คนละไฟล์ หัวข้อครบ และทุกหัวข้อมีคำอธิบายกับโค้ด',()=>{
+ assert.equal(p2.source,'เพิ่มDermatitis_.ipynb');
+ assert.notEqual(p2.notebook.source.sha256,data.notebook.source.sha256);
+ const ids=p2.groups.flatMap(g=>g.topics).map(t=>t.id);
+ assert.deepEqual(ids,['a1','a2','a3','a4','a5','b1','b2','b3','b4','b5','c1','c2','c3','c4','c5','d1']);
+ for(const id of ids){assert.ok(p2.notebook.topics[id]?.cells.length,id);assert.ok(p2.topicContent[id]?.lead,id);for(const [d] of p2.notebook.topics[id].deps)assert.ok(ids.includes(d),id+' dep '+d);}
+ assert.equal(new Set(ids).size,ids.length);
+});
+test('Part 2 จับคู่ Cell ถูกต้อง (ตรวจจากโค้ดและตัวเลขใน Output)',()=>{
+ const code=id=>p2.notebook.topics[id].cells.map(c=>c.code).join('\n');
+ const out=id=>JSON.stringify(p2.notebook.topics[id].outputs);
+ const expect={a1:['Wh9BTQmUayJ2','NEW_ZIP'],a2:['FsgqoKYCciPV','inspect_zip'],a3:['5vENB-qGc0DK','PHASH_THRESHOLD = 6'],a5:['RMpoYbMgeqdX','13570'],b2:['UDAMKgCNhCtG','read_inventory'],b3:['c-kFFM-ehKZV','THRESHOLD = 6'],c1:['tm6OBVMfkc9J','DHASH_THRESHOLD = 10'],c3:['6Z3h0aJIkr7I','imagehash.dhash'],c5:['sW0eURACp_04','15587'],d1:['VSgqxxQDqvgy','NewAdd5:23AM']};
+ for(const [id,[cell,mark]] of Object.entries(expect)){assert.ok(p2.notebook.topics[id].cells.some(c=>c.id===cell),id);assert.ok(code(id).includes(mark),id+' '+mark);}
+ assert.ok(out('a3').includes('534')&&out('a3').includes('155'));
+ assert.ok(out('c5').includes('15587'));
+ assert.ok(out('d1').includes('15587')&&out('d1').includes('2272'));
+});
+test('Part 2 ไม่ใช้กราฟของ Part 1 และภาพคู่ 30 ภาพเผยแพร่ครบพร้อมคำอธิบาย',async()=>{
+ const figs=Object.values(p2.notebook.topics).flatMap(t=>t.outputs.filter(o=>o.kind==='figure'));
+ for(const f of figs)assert.ok(f.src.startsWith('assets/colab-part2/'),f.src);
+ const w=Object.values(p2.notebook.topics).flatMap(t=>t.withheld);
+ assert.equal(w.length,0);
+ assert.equal(figs.length,30);
+ for(const id of ['a4','b4','c4']){const fs=p2.notebook.topics[id].outputs.filter(o=>o.kind==='figure');assert.equal(fs.length,10,id);for(const f of fs){assert.ok(p2.topicContent[id].figures[`${f.cell}#${f.index}`],id);const b=await readFile(new URL(f.src,root));assert.equal(sha(b),f.sha256);assert.deepEqual(b,await readFile(new URL('dist/'+f.src,root)));}}
+ const p1figs=new Set(Object.values(data.notebook.topics).flatMap(t=>t.outputs.filter(o=>o.kind==='figure').map(o=>o.sha256)));
+ assert.ok(figs.every(f=>!p1figs.has(f.sha256)));
+});
+test('Part 2 ไม่นำตัวเลขผลของ Part 1 มาเป็นผล และระบุว่ารอข้อมูลเมื่อ Notebook ไม่ได้บันทึก',async()=>{
+ const text=JSON.stringify(p2.topicContent);
+ for(const n of ['16,417','16,182','13,139','1,535'])assert.ok(!text.includes(n),'พบตัวเลข Part 1: '+n);
+ assert.ok(text.includes('รอข้อมูลจาก Notebook รอบใหม่'));
+ const app=await readFile(new URL('app.js',root),'utf8');
+ assert.ok(app.includes("doopet-read-v1")&&app.includes("doopet-read-part2-v1"),'สถานะอ่านแล้วแยกคีย์');
+ assert.ok(app.includes('#/part-2/step/'));
+});
+test('Part 2 หน้าแสดงโค้ดทั้งหมด ลิงก์ดาวน์โหลดและ Dependency อยู่ใน Part 2 และไฟล์ .py ครบ',async()=>{
+ const e=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ const ctx={codeBase:'code/part-2/',stepHref:id=>'#/part-2/step/'+id};
+ for(const g of p2.groups)for(const t of g.topics){
+  const n=p2.notebook.topics[t.id];
+  const html=renderTopicPage(t.id,p2.topicContent[t.id],n,e,x=>x,ctx);
+  assert.ok(html.includes(`code/part-2/${t.id}.py`),t.id);
+  assert.ok(!html.includes('href="#/step/'),'ลิงก์ Dependency หลุดไป Part 1: '+t.id);
+  assert.ok(!html.includes('undefined'),t.id);
+  assert.ok(html.includes('data-copy-all'),t.id);
+  const py=await readFile(new URL(`dist/code/part-2/${t.id}.py`,root),'utf8');
+  assert.equal(py,combinedCode(t.id,n,p2.notebook.source.file));
+  for(const c of n.cells){assert.equal(sha(c.code),c.sourceSha,t.id);assert.ok(py.includes(c.code));}
+ }
+});
+test('ตาราง MultiIndex (rowspan) แปลงแล้วคอลัมน์ไม่เลื่อน',()=>{
+ for(const nbk of [data.notebook,data.part2.notebook])for(const t of Object.values(nbk.topics))for(const o of t.outputs.filter(o=>o.kind==='table')){
+  const w=Math.max(...o.head.map(r=>r.length),...o.rows.map(r=>r.length));
+  assert.ok(o.rows.every(r=>r.length===w),'แถวยาวไม่เท่ากัน '+o.cell);
+ }
+ const c3=data.part2.notebook.topics.c3.outputs.find(o=>o.kind==='table');
+ assert.deepEqual(c3.rows.find(r=>r[0]==='dermatitis'&&r[1]==='Folder'),['dermatitis','Folder','0','86','699','0']);
+});

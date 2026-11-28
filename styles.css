@@ -43,3 +43,27 @@ dialog .dialog-head{position:sticky;top:-12px;left:0;background:#fff;z-index:1;p
 @media(max-width:760px){.nav-tab{display:none!important}#sidebar{max-width:100vw}}
 @media print{.nav-tab{display:none!important}}
 @media(min-width:761px) and (max-width:1000px){main{padding-left:38px}}
+/* v0.4: Part 1 / Part 2 */
+.part-switch{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:22px 0 0;padding:4px;border:1px solid var(--line);border-radius:10px;background:#f6f8f7}
+.part-switch a{display:block;padding:7px 8px;border-radius:7px;font-size:14px;font-weight:bold;color:#33443f;line-height:1.3;text-align:center}
+.part-switch a small{display:block;font-size:11px;font-weight:normal;color:#5d6d68;margin-top:2px}
+.part-switch a:hover{background:#eaf0ed}
+.part-switch a.active{background:var(--green);color:#fff;box-shadow:0 1px 3px #0d2a2433}
+.part-switch a.active small{color:#d6e8df}
+.part-switch a:focus-visible{outline:3px solid #609c65;outline-offset:2px}
+#sidebar .search{margin:16px 0 16px}
+#part-status{font-weight:bold;color:var(--green)}
+.part-chip{display:inline-block;font-size:12px;font-weight:bold;padding:1px 8px;border-radius:999px;margin-right:4px;background:#e4efe9;color:#174f3f}
+.part-chip.part-2{background:#e2ecf8;color:#1c5a96}
+.part2-hero{background:linear-gradient(135deg,#12355a,#1c5a96)}
+.journey{margin:28px 0}
+.journey-row{display:flex;align-items:stretch;gap:8px}
+.journey-step{flex:1;display:flex;flex-direction:column;gap:4px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:14px;line-height:1.6;color:#33443f}
+a.journey-step:hover{border-color:#9fb5ab}
+.journey-step strong{color:#1f2d29;font-size:15px}
+.journey-step.on{border:2px solid var(--green);background:#f1f8f3}
+.journey-num{display:inline-flex;width:26px;height:26px;border-radius:50%;align-items:center;justify-content:center;background:#e4efe9;color:var(--green);font-weight:bold;font-size:13px}
+.journey-step em{font-style:normal;font-weight:bold;color:#8f4508}
+.journey-arrow{align-self:center;color:#7a8c86;font-size:20px}
+.timeline-card[class*="cat-"] .chapter-mark{background:var(--bg);color:var(--c);border:1px solid var(--c)}
+@media(max-width:760px){.journey-row{flex-direction:column}.journey-arrow{transform:rotate(90deg)}.part-switch{margin-top:16px}}

@@ -1,0 +1,2062 @@
+{
+ "source": {
+  "file": "เพิ่มDermatitis_.ipynb",
+  "expected": "เพิ่มDermatitis_.ipynb",
+  "sha256": "3af7bc6be6e0caf54d6bc54eeec5cbf94be1a09b0bf91312852b5b48bc79523d",
+  "cells": 32,
+  "codeCells": 18
+ },
+ "topics": {
+  "a1": {
+   "heading": "เพิ่ม Dermatitis เอาData ใหม่กับเก่ามาเช็คว่ามันซ้ำกันไหม (Cell แรก)",
+   "deps": [],
+   "notes": [],
+   "cells": [
+    {
+     "id": "Wh9BTQmUayJ2",
+     "position": 2,
+     "codeIndex": 1,
+     "execution": null,
+     "code": "from google.colab import drive\nfrom pathlib import Path\n\ndrive.mount(\"/content/drive\")\n\nPROJECT_DIR = Path(\n    \"/content/drive/MyDrive/dog_project/ICEDOG11 25 2026\"\n)\n\nOLD_ZIP = PROJECT_DIR / \"dog_skin_dataset (1).zip\"\nNEW_ZIP = PROJECT_DIR / \"images.zip\"\n\nfor path in [OLD_ZIP, NEW_ZIP]:\n    status = \"✅ พบไฟล์\" if path.is_file() else \"❌ ยังไม่พบไฟล์\"\n    print(f\"{status}: {path}\")",
+     "sourceSha": "42eebe1ceda781a4b22f02f2dab45ed5c96a9100626eac647038f04d72c55653",
+     "masked": false,
+     "parts": [
+      "from google.colab import drive\nfrom pathlib import Path\n\ndrive.mount(\"/content/drive\")\n\nPROJECT_DIR = Path(\n    \"/content/drive/MyDrive/dog_project/ICEDOG11 25 2026\"\n)\n\nOLD_ZIP = PROJECT_DIR / \"dog_skin_dataset (1).zip\"\nNEW_ZIP = PROJECT_DIR / \"images.zip\"\n\nfor path in [OLD_ZIP, NEW_ZIP]:\n    status = \"✅ พบไฟล์\" if path.is_file() else \"❌ ยังไม่พบไฟล์\"\n    print(f\"{status}: {path}\")"
+     ],
+     "lines": 15
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "Wh9BTQmUayJ2",
+     "index": 0,
+     "kind": "text",
+     "text": "Drive already mounted at /content/drive; to attempt to forcibly remount, call drive.mount(\"/content/drive\", force_remount=True).\n✅ พบไฟล์: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/dog_skin_dataset (1).zip\n✅ พบไฟล์: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/images.zip"
+    }
+   ],
+   "skipped": [],
+   "withheld": []
+  },
+  "a2": {
+   "heading": "(ไม่มีหัวข้อ) นับคลาสชุดเดิมเทียบชุดใหม่",
+   "deps": [
+    [
+     "a1",
+     "ใช้ OLD_ZIP / NEW_ZIP"
+    ]
+   ],
+   "notes": [
+    "Cell นี้เรียกใช้ CLASS_ALIASES, IMAGE_EXTENSIONS, normalize_name, Counter, pd, zipfile และ PurePosixPath ซึ่งไม่มี Cell ใดใน Notebook ฉบับนี้กำหนดไว้ — Cell ที่กำหนดค่าเหล่านี้หายไปจากไฟล์ที่บันทึก",
+    "ชุดใหม่ (images.zip) มีคลาส Ringworm 1,003 ภาพ ซึ่งชุดเดิมรวมเข้า fungal_infection ไปแล้วใน Part 1 Cell นี้ไม่ได้รวมให้ จึงแสดงแยกเป็นคลาสของตัวเอง"
+   ],
+   "cells": [
+    {
+     "id": "FsgqoKYCciPV",
+     "position": 3,
+     "codeIndex": 2,
+     "execution": null,
+     "code": "def inspect_zip(zip_path, source):\n    counts = Counter()\n    unknown_paths = []\n    examples = {}\n\n    # เรียงชื่อยาวก่อน เพื่อจับชื่อคลาสให้ครบ\n    aliases = sorted(CLASS_ALIASES, key=len, reverse=True)\n\n    with zipfile.ZipFile(zip_path) as archive:\n        for item in archive.infolist():\n            if item.is_dir():\n                continue\n\n            path = PurePosixPath(item.filename.replace(\"\\\\\", \"/\"))\n\n            if \"__MACOSX\" in path.parts or path.name.startswith(\".\"):\n                continue\n            if path.suffix.lower() not in IMAGE_EXTENSIONS:\n                continue\n\n            # 1. อ่านคลาสจากชื่อโฟลเดอร์\n            folder_classes = {\n                CLASS_ALIASES[normalize_name(part)]\n                for part in path.parts[:-1]\n                if normalize_name(part) in CLASS_ALIASES\n            }\n\n            class_name = None\n\n            if len(folder_classes) == 1:\n                class_name = next(iter(folder_classes))\n\n            # 2. ถ้าโฟลเดอร์ไม่บอกคลาส ให้อ่านจากชื่อไฟล์\n            elif not folder_classes:\n                stem = normalize_name(path.stem)\n\n                for alias in aliases:\n                    if stem == alias or stem.startswith(alias + \"_\"):\n                        class_name = CLASS_ALIASES[alias]\n                        break\n\n            if class_name is None:\n                class_name = \"ยังระบุคลาสไม่ได้\"\n                if len(unknown_paths) < 5:\n                    unknown_paths.append(str(path))\n\n            counts[class_name] += 1\n            examples.setdefault(class_name, str(path))\n\n    rows = [\n        {\n            \"ชุดข้อมูล\": source,\n            \"ไฟล์ ZIP\": zip_path.name,\n            \"คลาส\": class_name,\n            \"จำนวนภาพ\": count,\n            \"ตัวอย่างพาธ\": examples[class_name],\n        }\n        for class_name, count in counts.items()\n    ]\n\n    return rows, unknown_paths\n\n\nrows = []\n\nfor source, zip_path in [(\"ชุดเดิม\", OLD_ZIP), (\"ชุดใหม่\", NEW_ZIP)]:\n    source_rows, unknown_paths = inspect_zip(zip_path, source)\n    rows.extend(source_rows)\n\n    if unknown_paths:\n        print(f\"⚠️ {source}: ยังระบุคลาสไม่ได้ เช่น\")\n        for path in unknown_paths:\n            print(\" \", path)\n\ndf = pd.DataFrame(rows)\n\nprint(\"รายละเอียดแต่ละชุดข้อมูล\")\ndisplay(df.sort_values([\"ชุดข้อมูล\", \"คลาส\"]).reset_index(drop=True))\n\ncomparison = (\n    df.pivot_table(\n        index=\"คลาส\",\n        columns=\"ชุดข้อมูล\",\n        values=\"จำนวนภาพ\",\n        aggfunc=\"sum\",\n        fill_value=0,\n    )\n    .reindex(columns=[\"ชุดเดิม\", \"ชุดใหม่\"], fill_value=0)\n    .astype(int)\n)\n\ncomparison.loc[\"รวมทั้งหมด\"] = comparison.sum()\n\nprint(\"\\nตารางเปรียบเทียบจำนวนภาพ\")\ndisplay(comparison)",
+     "sourceSha": "b59bf47c204e17d6ca278bdf7d819b32f27a5e177d5f3a622536658bf753a5c0",
+     "masked": false,
+     "parts": [
+      "def inspect_zip(zip_path, source):\n    counts = Counter()\n    unknown_paths = []\n    examples = {}\n\n    # เรียงชื่อยาวก่อน เพื่อจับชื่อคลาสให้ครบ\n    aliases = sorted(CLASS_ALIASES, key=len, reverse=True)\n\n    with zipfile.ZipFile(zip_path) as archive:\n        for item in archive.infolist():\n            if item.is_dir():\n                continue\n\n            path = PurePosixPath(item.filename.replace(\"\\\\\", \"/\"))\n\n            if \"__MACOSX\" in path.parts or path.name.startswith(\".\"):\n                continue\n            if path.suffix.lower() not in IMAGE_EXTENSIONS:\n                continue\n\n            # 1. อ่านคลาสจากชื่อโฟลเดอร์\n            folder_classes = {\n                CLASS_ALIASES[normalize_name(part)]\n                for part in path.parts[:-1]\n                if normalize_name(part) in CLASS_ALIASES\n            }\n\n            class_name = None\n\n            if len(folder_classes) == 1:\n                class_name = next(iter(folder_classes))\n\n            # 2. ถ้าโฟลเดอร์ไม่บอกคลาส ให้อ่านจากชื่อไฟล์\n            elif not folder_classes:\n                stem = normalize_name(path.stem)\n\n                for alias in aliases:\n                    if stem == alias or stem.startswith(alias + \"_\"):\n                        class_name = CLASS_ALIASES[alias]\n                        break\n\n            if class_name is None:\n                class_name = \"ยังระบุคลาสไม่ได้\"\n                if len(unknown_paths) < 5:\n                    unknown_paths.append(str(path))\n\n            counts[class_name] += 1\n            examples.setdefault(class_name, str(path))\n\n    rows = [\n        {\n            \"ชุดข้อมูล\": source,\n            \"ไฟล์ ZIP\": zip_path.name,\n            \"คลาส\": class_name,\n            \"จำนวนภาพ\": count,\n            \"ตัวอย่างพาธ\": examples[class_name],\n        }\n        for class_name, count in counts.items()\n    ]\n\n    return rows, unknown_paths\n\n\nrows = []\n\nfor source, zip_path in [(\"ชุดเดิม\", OLD_ZIP), (\"ชุดใหม่\", NEW_ZIP)]:\n    source_rows, unknown_paths = inspect_zip(zip_path, source)\n    rows.extend(source_rows)\n\n    if unknown_paths:\n        print(f\"⚠️ {source}: ยังระบุคลาสไม่ได้ เช่น\")\n        for path in unknown_paths:\n            print(\" \", path)\n\ndf = pd.DataFrame(rows)\n\nprint(\"รายละเอียดแต่ละชุดข้อมูล\")\ndisplay(df.sort_values([\"ชุดข้อมูล\", \"คลาส\"]).reset_index(drop=True))\n\ncomparison = (\n    df.pivot_table(\n        index=\"คลาส\",\n        columns=\"ชุดข้อมูล\",\n        values=\"จำนวนภาพ\",\n        aggfunc=\"sum\",\n        fill_value=0,\n    )\n    .reindex(columns=[\"ชุดเดิม\", \"ชุดใหม่\"], fill_value=0)\n    .astype(int)\n)\n\ncomparison.loc[\"รวมทั้งหมด\"] = comparison.sum()\n\nprint(\"\\nตารางเปรียบเทียบจำนวนภาพ\")\ndisplay(comparison)"
+     ],
+     "lines": 95
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "FsgqoKYCciPV",
+     "index": 0,
+     "kind": "text",
+     "text": "รายละเอียดแต่ละชุดข้อมูล"
+    },
+    {
+     "cell": "FsgqoKYCciPV",
+     "index": 1,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "ชุดข้อมูล",
+       "ไฟล์ ZIP",
+       "คลาส",
+       "จำนวนภาพ",
+       "ตัวอย่างพาธ"
+      ]
+     ],
+     "rows": [
+      [
+       "0",
+       "ชุดเดิม",
+       "dog_skin_dataset (1).zip",
+       "Bacterial dermatosis",
+       "1446",
+       "dog_skin_dataset/bacterial_dermatosis/dataset_..."
+      ],
+      [
+       "1",
+       "ชุดเดิม",
+       "dog_skin_dataset (1).zip",
+       "Demodicosis",
+       "1475",
+       "dog_skin_dataset/demodicosis/dataset_1__2024-0..."
+      ],
+      [
+       "2",
+       "ชุดเดิม",
+       "dog_skin_dataset (1).zip",
+       "Dermatitis",
+       "1072",
+       "dog_skin_dataset/dermatitis/dataset_1__1000010..."
+      ],
+      [
+       "3",
+       "ชุดเดิม",
+       "dog_skin_dataset (1).zip",
+       "Fungal infection",
+       "4647",
+       "dog_skin_dataset/fungal_infection/dataset_1__p..."
+      ],
+      [
+       "4",
+       "ชุดเดิม",
+       "dog_skin_dataset (1).zip",
+       "Healthy",
+       "3037",
+       "dog_skin_dataset/healthy/dataset_1__Image_27_j..."
+      ],
+      [
+       "5",
+       "ชุดเดิม",
+       "dog_skin_dataset (1).zip",
+       "Hypersensitivity",
+       "1738",
+       "dog_skin_dataset/hypersensitivity/dataset_1__H..."
+      ],
+      [
+       "6",
+       "ชุดใหม่",
+       "images.zip",
+       "Demodicosis",
+       "762",
+       "images/demodicosis_3535.jpg"
+      ],
+      [
+       "7",
+       "ชุดใหม่",
+       "images.zip",
+       "Dermatitis",
+       "721",
+       "images/Dermatitis_0048.jpg"
+      ],
+      [
+       "8",
+       "ชุดใหม่",
+       "images.zip",
+       "Fungal infection",
+       "472",
+       "images/Fungal_infections_0647.jpg"
+      ],
+      [
+       "9",
+       "ชุดใหม่",
+       "images.zip",
+       "Healthy",
+       "631",
+       "images/Healthy_3365.jpg"
+      ],
+      [
+       "10",
+       "ชุดใหม่",
+       "images.zip",
+       "Hypersensitivity",
+       "293",
+       "images/Hypersensitivity_1443.jpg"
+      ],
+      [
+       "11",
+       "ชุดใหม่",
+       "images.zip",
+       "Ringworm",
+       "1003",
+       "images/ringworm_2335.jpg"
+      ]
+     ],
+     "plain": "   ชุดข้อมูล                  ไฟล์ ZIP                  คลาส  จำนวนภาพ  \\\n0    ชุดเดิม  dog_skin_dataset (1).zip  Bacterial dermatosis      1446   \n1    ชุดเดิม  dog_skin_dataset (1).zip           Demodicosis      1475   \n2    ชุดเดิม  dog_skin_dataset (1).zip            Dermatitis      1072   \n3    ชุดเดิม  dog_skin_dataset (1).zip      Fungal infection      4647   \n4    ชุดเดิม  dog_skin_dataset (1).zip               Healthy      3037   \n5    ชุดเดิม  dog_skin_dataset (1).zip      Hypersensitivity      1738   \n6    ชุดใหม่                images.zip           Demodicosis       762   \n7    ชุดใหม่                images.zip            Dermatitis       721   \n8    ชุดใหม่                images.zip      Fungal infection       472   \n9    ชุดใหม่                images.zip               Healthy       631   \n10   ชุดใหม่                images.zip      Hypersensitivity       293   \n11   ชุดใหม่                images.zip              Ringworm      1003   \n\n                                          ตัวอย่างพาธ  \n0   dog_skin_dataset/bacterial_dermatosis/dataset_...  \n1   dog_skin_dataset/demodicosis/dataset_1__2024-0...  \n2   dog_skin_dataset/dermatitis/dataset_1__1000010...  \n3   dog_skin_dataset/fungal_infection/dataset_1__p...  \n4   dog_skin_dataset/healthy/dataset_1__Image_27_j...  \n5   dog_skin_dataset/hypersensitivity/dataset_1__H...  \n6                         images/demodicosis_3535.jpg  \n7                          images/Dermatitis_0048.jpg  \n8                   images/Fungal_infections_0647.jpg  \n9                             images/Healthy_3365.jpg  \n10                   images/Hypersensitivity_1443.jpg  \n11                           images/ringworm_2335.jpg  "
+    },
+    {
+     "cell": "FsgqoKYCciPV",
+     "index": 2,
+     "kind": "text",
+     "text": "\nตารางเปรียบเทียบจำนวนภาพ"
+    },
+    {
+     "cell": "FsgqoKYCciPV",
+     "index": 3,
+     "kind": "table",
+     "head": [
+      [
+       "ชุดข้อมูล",
+       "ชุดเดิม",
+       "ชุดใหม่"
+      ],
+      [
+       "คลาส",
+       "",
+       ""
+      ]
+     ],
+     "rows": [
+      [
+       "Bacterial dermatosis",
+       "1446",
+       "0"
+      ],
+      [
+       "Demodicosis",
+       "1475",
+       "762"
+      ],
+      [
+       "Dermatitis",
+       "1072",
+       "721"
+      ],
+      [
+       "Fungal infection",
+       "4647",
+       "472"
+      ],
+      [
+       "Healthy",
+       "3037",
+       "631"
+      ],
+      [
+       "Hypersensitivity",
+       "1738",
+       "293"
+      ],
+      [
+       "Ringworm",
+       "0",
+       "1003"
+      ],
+      [
+       "รวมทั้งหมด",
+       "13415",
+       "3882"
+      ]
+     ],
+     "plain": "ชุดข้อมูล             ชุดเดิม  ชุดใหม่\nคลาส                                  \nBacterial dermatosis     1446        0\nDemodicosis              1475      762\nDermatitis               1072      721\nFungal infection         4647      472\nHealthy                  3037      631\nHypersensitivity         1738      293\nRingworm                    0     1003\nรวมทั้งหมด              13415     3882"
+    }
+   ],
+   "skipped": [],
+   "withheld": []
+  },
+  "a3": {
+   "heading": "เซลล์ 2 — ตรวจภาพซ้ำ / เซลล์ 1 — ติดตั้งเครื่องมือ",
+   "deps": [
+    [
+     "a1",
+     "ใช้ PROJECT_DIR, OLD_ZIP, NEW_ZIP"
+    ]
+   ],
+   "notes": [
+    "หัวข้อ Markdown สองช่องเรียงสลับกัน (“เซลล์ 2” อยู่ก่อน “เซลล์ 1”) เว็บเรียงตามตำแหน่งจริงใน Notebook"
+   ],
+   "cells": [
+    {
+     "id": "aHNNFNVZcy8_",
+     "position": 4,
+     "codeIndex": 3,
+     "execution": null,
+     "code": "!pip -q install ImageHash Pillow tqdm",
+     "sourceSha": "5037b52def99931a19d745a26eb55d277a0b52fedddf88d1a8a4cf56d588a225",
+     "masked": false,
+     "parts": [
+      "!pip -q install ImageHash Pillow tqdm"
+     ],
+     "lines": 1
+    },
+    {
+     "id": "5vENB-qGc0DK",
+     "position": 7,
+     "codeIndex": 4,
+     "execution": null,
+     "code": "import zipfile\nimport hashlib\nimport io\nimport re\nimport pandas as pd\nimport imagehash\n\nfrom PIL import Image, ImageOps\nfrom pathlib import PurePosixPath\nfrom collections import defaultdict\nfrom tqdm.auto import tqdm\n\nIMAGE_EXTS = {\".jpg\", \".jpeg\", \".png\", \".webp\", \".bmp\", \".tif\", \".tiff\"}\nREPORT_DIR = PROJECT_DIR / \"dermatitis_comparison\"\nREPORT_DIR.mkdir(parents=True, exist_ok=True)\n\ndef is_image(name):\n    p = PurePosixPath(name.replace(\"\\\\\", \"/\"))\n    return (\n        p.suffix.lower() in IMAGE_EXTS\n        and \"__MACOSX\" not in p.parts\n        and not p.name.startswith(\".\")\n    )\n\ndef is_dermatitis(name):\n    p = PurePosixPath(name.replace(\"\\\\\", \"/\"))\n    return (\n        any(part.lower() == \"dermatitis\" for part in p.parts[:-1])\n        or re.match(r\"^dermatitis(?:_|$)\", p.stem, re.I) is not None\n    )\n\nerrors = []\n\ndef scan_zip(zip_path, dermatitis_only=False):\n    records = []\n\n    with zipfile.ZipFile(zip_path) as z:\n        names = [\n            name for name in z.namelist()\n            if is_image(name)\n            and (not dermatitis_only or is_dermatitis(name))\n        ]\n\n        for name in tqdm(names, desc=zip_path.name):\n            try:\n                raw = z.read(name)\n\n                with Image.open(io.BytesIO(raw)) as source:\n                    # ปรับทิศทางตาม EXIF ก่อนเปรียบเทียบ\n                    im = ImageOps.exif_transpose(source).convert(\"RGB\")\n\n                    pixel_hash = hashlib.sha256(\n                        f\"{im.width}x{im.height}:RGB:\".encode()\n                        + im.tobytes()\n                    ).hexdigest()\n\n                    records.append({\n                        \"path\": name,\n                        \"file_hash\": hashlib.sha256(raw).hexdigest(),\n                        \"pixel_hash\": pixel_hash,\n                        \"phash\": int(str(imagehash.phash(im)), 16),\n                        \"mirror_phash\": int(\n                            str(imagehash.phash(ImageOps.mirror(im))), 16\n                        ),\n                    })\n\n            except Exception as exc:\n                errors.append({\n                    \"zip\": zip_path.name,\n                    \"path\": name,\n                    \"error\": str(exc),\n                })\n\n    return records\n\nold_records = scan_zip(OLD_ZIP)\nnew_records = scan_zip(NEW_ZIP, dermatitis_only=True)\n\nif not old_records or not new_records:\n    raise ValueError(\"ไม่พบภาพเดิม หรือไม่พบ Dermatitis ในชุดใหม่\")\n\n# ดัชนีสำหรับตรวจภาพเหมือนกัน\nfile_lookup = defaultdict(list)\npixel_lookup = defaultdict(list)\n\nfor r in old_records:\n    file_lookup[r[\"file_hash\"]].append(r[\"path\"])\n    pixel_lookup[r[\"pixel_hash\"]].append(r[\"path\"])\n\n# เริ่มด้วยเกณฑ์เข้ม: ต่างกันไม่เกิน 6 บิต จากทั้งหมด 64 บิต\n# ใช้คัดภาพให้คนตรวจ ไม่ใช่เกณฑ์ยืนยันภาพซ้ำ\nPHASH_THRESHOLD = 6\n\nresults = []\n\nfor r in tqdm(new_records, desc=\"เทียบ Dermatitis กับชุดเดิม\"):\n    exact_files = file_lookup.get(r[\"file_hash\"], [])\n    exact_pixels = pixel_lookup.get(r[\"pixel_hash\"], [])\n\n    if exact_files:\n        status = \"ไฟล์ซ้ำ\"\n        matches = exact_files\n        distance = 0\n        transform = \"ต้นฉบับ\"\n\n    elif exact_pixels:\n        status = \"พิกเซลเหมือนกัน\"\n        matches = exact_pixels\n        distance = 0\n        transform = \"ต้นฉบับ\"\n\n    else:\n        best_distance = 65\n        best_path = None\n        transform = None\n\n        for old in old_records:\n            normal = (r[\"phash\"] ^ old[\"phash\"]).bit_count()\n            mirrored = (r[\"mirror_phash\"] ^ old[\"phash\"]).bit_count()\n            d = min(normal, mirrored)\n\n            if d < best_distance:\n                best_distance = d\n                best_path = old[\"path\"]\n                transform = (\n                    \"ต้นฉบับ\" if normal <= mirrored else \"กลับซ้าย–ขวา\"\n                )\n\n        distance = best_distance\n        matches = [best_path]\n        status = (\n            \"ภาพคล้าย ต้องตรวจ\"\n            if distance <= PHASH_THRESHOLD\n            else \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n        )\n\n    results.append({\n        \"new_path\": r[\"path\"],\n        \"status\": status,\n        \"old_match\": matches[0],\n        \"matching_old_count\": len(matches),\n        \"phash_distance\": distance,\n        \"comparison\": transform,\n    })\n\ncomparison_df = pd.DataFrame(results)\ncomparison_df.to_csv(\n    REPORT_DIR / \"dermatitis_comparison.csv\",\n    index=False,\n    encoding=\"utf-8-sig\",\n)\n\npd.DataFrame(\n    errors, columns=[\"zip\", \"path\", \"error\"]\n).to_csv(\n    REPORT_DIR / \"read_errors.csv\",\n    index=False,\n    encoding=\"utf-8-sig\",\n)\n\nprint(\"\\nภาพเดิมที่อ่านสำเร็จ:\", len(old_records))\nprint(\"Dermatitis ใหม่ที่อ่านสำเร็จ:\", len(new_records))\nprint(\"ไฟล์อ่านไม่สำเร็จ:\", len(errors))\n\ndisplay(\n    comparison_df[\"status\"]\n    .value_counts()\n    .rename_axis(\"ผลการตรวจ\")\n    .reset_index(name=\"จำนวนภาพ\")\n)\n\nprint(\"บันทึกรายงานที่:\", REPORT_DIR)",
+     "sourceSha": "abff1159e5ce60490d0bc7d106741e87fe50b9ec4249f990e2781c0b3a0c338d",
+     "masked": false,
+     "parts": [
+      "import zipfile\nimport hashlib\nimport io\nimport re\nimport pandas as pd\nimport imagehash\n\nfrom PIL import Image, ImageOps\nfrom pathlib import PurePosixPath\nfrom collections import defaultdict\nfrom tqdm.auto import tqdm\n\nIMAGE_EXTS = {\".jpg\", \".jpeg\", \".png\", \".webp\", \".bmp\", \".tif\", \".tiff\"}\nREPORT_DIR = PROJECT_DIR / \"dermatitis_comparison\"\nREPORT_DIR.mkdir(parents=True, exist_ok=True)\n\ndef is_image(name):\n    p = PurePosixPath(name.replace(\"\\\\\", \"/\"))\n    return (\n        p.suffix.lower() in IMAGE_EXTS\n        and \"__MACOSX\" not in p.parts\n        and not p.name.startswith(\".\")\n    )\n\ndef is_dermatitis(name):\n    p = PurePosixPath(name.replace(\"\\\\\", \"/\"))\n    return (\n        any(part.lower() == \"dermatitis\" for part in p.parts[:-1])\n        or re.match(r\"^dermatitis(?:_|$)\", p.stem, re.I) is not None\n    )\n\nerrors = []\n\ndef scan_zip(zip_path, dermatitis_only=False):\n    records = []\n\n    with zipfile.ZipFile(zip_path) as z:\n        names = [\n            name for name in z.namelist()\n            if is_image(name)\n            and (not dermatitis_only or is_dermatitis(name))\n        ]\n\n        for name in tqdm(names, desc=zip_path.name):\n            try:\n                raw = z.read(name)\n\n                with Image.open(io.BytesIO(raw)) as source:\n                    # ปรับทิศทางตาม EXIF ก่อนเปรียบเทียบ\n                    im = ImageOps.exif_transpose(source).convert(\"RGB\")\n\n                    pixel_hash = hashlib.sha256(\n                        f\"{im.width}x{im.height}:RGB:\".encode()\n                        + im.tobytes()\n                    ).hexdigest()\n\n                    records.append({\n                        \"path\": name,\n                        \"file_hash\": hashlib.sha256(raw).hexdigest(),\n                        \"pixel_hash\": pixel_hash,\n                        \"phash\": int(str(imagehash.phash(im)), 16),\n                        \"mirror_phash\": int(\n                            str(imagehash.phash(ImageOps.mirror(im))), 16\n                        ),\n                    })\n\n            except Exception as exc:\n                errors.append({\n                    \"zip\": zip_path.name,\n                    \"path\": name,\n                    \"error\": str(exc),\n                })\n\n    return records\n\nold_records = scan_zip(OLD_ZIP)\nnew_records = scan_zip(NEW_ZIP, dermatitis_only=True)\n\nif not old_records or not new_records:\n    raise ValueError(\"ไม่พบภาพเดิม หรือไม่พบ Dermatitis ในชุดใหม่\")\n\n# ดัชนีสำหรับตรวจภาพเหมือนกัน\nfile_lookup = defaultdict(list)\npixel_lookup = defaultdict(list)\n\nfor r in old_records:\n    file_lookup[r[\"file_hash\"]].append(r[\"path\"])\n    pixel_lookup[r[\"pixel_hash\"]].append(r[\"path\"])\n\n# เริ่มด้วยเกณฑ์เข้ม: ต่างกันไม่เกิน 6 บิต จากทั้งหมด 64 บิต\n# ใช้คัดภาพให้คนตรวจ ไม่ใช่เกณฑ์ยืนยันภาพซ้ำ\nPHASH_THRESHOLD = 6\n\nresults = []\n\nfor r in tqdm(new_records, desc=\"เทียบ Dermatitis กับชุดเดิม\"):\n    exact_files = file_lookup.get(r[\"file_hash\"], [])\n    exact_pixels = pixel_lookup.get(r[\"pixel_hash\"], [])\n\n    if exact_files:\n        status = \"ไฟล์ซ้ำ\"\n        matches = exact_files\n        distance = 0\n        transform = \"ต้นฉบับ\"\n\n    elif exact_pixels:\n        status = \"พิกเซลเหมือนกัน\"\n        matches = exact_pixels\n        distance = 0\n        transform = \"ต้นฉบับ\"\n\n    else:\n        best_distance = 65\n        best_path = None\n        transform = None\n\n        for old in old_records:\n            normal = (r[\"phash\"] ^ old[\"phash\"]).bit_count()\n            mirrored = (r[\"mirror_phash\"] ^ old[\"phash\"]).bit_count()\n            d = min(normal, mirrored)\n\n            if d < best_distance:\n                best_distance = d\n                best_path = old[\"path\"]\n                transform = (\n                    \"ต้นฉบับ\" if normal <= mirrored else \"กลับซ้าย–ขวา\"\n                )\n\n        distance = best_distance\n        matches = [best_path]\n        status = (\n            \"ภาพคล้าย ต้องตรวจ\"\n            if distance <= PHASH_THRESHOLD\n            else \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n        )\n\n    results.append({\n        \"new_path\": r[\"path\"],\n        \"status\": status,\n        \"old_match\": matches[0],\n        \"matching_old_count\": len(matches),\n        \"phash_distance\": distance,\n        \"comparison\": transform,\n    })\n\ncomparison_df = pd.DataFrame(results)\ncomparison_df.to_csv(\n    REPORT_DIR / \"dermatitis_comparison.csv\",\n    index=False,\n    encoding=\"utf-8-sig\",\n)\n\npd.DataFrame(\n    errors, columns=[\"zip\", \"path\", \"error\"]\n).to_csv(\n    REPORT_DIR / \"read_errors.csv\",\n    index=False,\n    encoding=\"utf-8-sig\",\n)\n\nprint(\"\\nภาพเดิมที่อ่านสำเร็จ:\", len(old_records))\nprint(\"Dermatitis ใหม่ที่อ่านสำเร็จ:\", len(new_records))\nprint(\"ไฟล์อ่านไม่สำเร็จ:\", len(errors))\n\ndisplay(\n    comparison_df[\"status\"]\n    .value_counts()\n    .rename_axis(\"ผลการตรวจ\")\n    .reset_index(name=\"จำนวนภาพ\")\n)\n\nprint(\"บันทึกรายงานที่:\", REPORT_DIR)"
+     ],
+     "lines": 172
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "aHNNFNVZcy8_",
+     "index": null,
+     "kind": "none",
+     "text": "ยังไม่มีผลลัพธ์ที่บันทึกไว้"
+    },
+    {
+     "cell": "5vENB-qGc0DK",
+     "index": 3,
+     "kind": "text",
+     "text": "\nภาพเดิมที่อ่านสำเร็จ: 13415\nDermatitis ใหม่ที่อ่านสำเร็จ: 721\nไฟล์อ่านไม่สำเร็จ: 0"
+    },
+    {
+     "cell": "5vENB-qGc0DK",
+     "index": 4,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "ผลการตรวจ",
+       "จำนวนภาพ"
+      ]
+     ],
+     "rows": [
+      [
+       "0",
+       "ไฟล์ซ้ำ",
+       "534"
+      ],
+      [
+       "1",
+       "ยังไม่พบภาพซ้ำตามเกณฑ์",
+       "155"
+      ],
+      [
+       "2",
+       "ภาพคล้าย ต้องตรวจ",
+       "32"
+      ]
+     ],
+     "plain": "                ผลการตรวจ  จำนวนภาพ\n0                 ไฟล์ซ้ำ       534\n1  ยังไม่พบภาพซ้ำตามเกณฑ์       155\n2       ภาพคล้าย ต้องตรวจ        32"
+    },
+    {
+     "cell": "5vENB-qGc0DK",
+     "index": 5,
+     "kind": "text",
+     "text": "บันทึกรายงานที่: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/dermatitis_comparison"
+    }
+   ],
+   "skipped": [
+    {
+     "cell": "5vENB-qGc0DK",
+     "index": 0,
+     "why": "Progress bar / Widget"
+    },
+    {
+     "cell": "5vENB-qGc0DK",
+     "index": 1,
+     "why": "Progress bar / Widget"
+    },
+    {
+     "cell": "5vENB-qGc0DK",
+     "index": 2,
+     "why": "Progress bar / Widget"
+    }
+   ],
+   "withheld": []
+  },
+  "a4": {
+   "heading": "เซลล์ 3 — แสดงภาพคู่ที่คล้ายกันให้ตรวจ",
+   "deps": [
+    [
+     "a3",
+     "ใช้ comparison_df"
+    ]
+   ],
+   "notes": [
+    "เจ้าของโครงการยืนยันสิทธิ์เผยแพร่ภาพคู่จากแหล่งใหม่ทั้งหมด (27 พ.ย. 2026)",
+    "Cell ตั้ง START = 0, SHOW = 10 จึงแสดงเพียง 10 คู่แรกจาก 32 คู่ที่ “ภาพคล้าย ต้องตรวจ” — อีก 22 คู่ไม่มีใน Output"
+   ],
+   "cells": [
+    {
+     "id": "NNP3JAhsdOJR",
+     "position": 9,
+     "codeIndex": 5,
+     "execution": null,
+     "code": "import matplotlib.pyplot as plt\n\nreview = comparison_df[\n    comparison_df[\"status\"] == \"ภาพคล้าย ต้องตรวจ\"\n].sort_values(\"phash_distance\")\n\n# เปลี่ยน START เพื่อดูชุดถัดไป เช่น 10, 20, 30\nSTART = 0\nSHOW = 10\n\ndef read_preview(z, path):\n    with Image.open(io.BytesIO(z.read(path))) as im:\n        preview = ImageOps.exif_transpose(im).convert(\"RGB\")\n        preview.thumbnail((600, 600))\n        return preview\n\nwith zipfile.ZipFile(OLD_ZIP) as old_z, zipfile.ZipFile(NEW_ZIP) as new_z:\n    for _, row in review.iloc[START:START + SHOW].iterrows():\n        fig, axes = plt.subplots(1, 2, figsize=(10, 4))\n\n        axes[0].imshow(read_preview(new_z, row[\"new_path\"]))\n        axes[0].set_title(\"NEW: Dermatitis\")\n\n        axes[1].imshow(read_preview(old_z, row[\"old_match\"]))\n        axes[1].set_title(\"OLD: closest match\")\n\n        for ax in axes:\n            ax.axis(\"off\")\n\n        fig.suptitle(\n            f\"pHash distance: {row['phash_distance']} / 64\"\n        )\n        plt.tight_layout()\n        plt.show()\n\n        print(\"ใหม่:\", row[\"new_path\"])\n        print(\"เดิม:\", row[\"old_match\"])\n        print(\"วิธีเทียบ:\", row[\"comparison\"])\n        print()\n\nif review.empty:\n    print(\"ไม่พบคู่ภาพคล้ายตามเกณฑ์ที่ตั้งไว้\")",
+     "sourceSha": "6449dc42cac3499feb58ba36ae8b49a202a12bd64b4c4a9d78e45f187548260c",
+     "masked": false,
+     "parts": [
+      "import matplotlib.pyplot as plt\n\nreview = comparison_df[\n    comparison_df[\"status\"] == \"ภาพคล้าย ต้องตรวจ\"\n].sort_values(\"phash_distance\")\n\n# เปลี่ยน START เพื่อดูชุดถัดไป เช่น 10, 20, 30\nSTART = 0\nSHOW = 10\n\ndef read_preview(z, path):\n    with Image.open(io.BytesIO(z.read(path))) as im:\n        preview = ImageOps.exif_transpose(im).convert(\"RGB\")\n        preview.thumbnail((600, 600))\n        return preview\n\nwith zipfile.ZipFile(OLD_ZIP) as old_z, zipfile.ZipFile(NEW_ZIP) as new_z:\n    for _, row in review.iloc[START:START + SHOW].iterrows():\n        fig, axes = plt.subplots(1, 2, figsize=(10, 4))\n\n        axes[0].imshow(read_preview(new_z, row[\"new_path\"]))\n        axes[0].set_title(\"NEW: Dermatitis\")\n\n        axes[1].imshow(read_preview(old_z, row[\"old_match\"]))\n        axes[1].set_title(\"OLD: closest match\")\n\n        for ax in axes:\n            ax.axis(\"off\")\n\n        fig.suptitle(\n            f\"pHash distance: {row['phash_distance']} / 64\"\n        )\n        plt.tight_layout()\n        plt.show()\n\n        print(\"ใหม่:\", row[\"new_path\"])\n        print(\"เดิม:\", row[\"old_match\"])\n        print(\"วิธีเทียบ:\", row[\"comparison\"])\n        print()\n\nif review.empty:\n    print(\"ไม่พบคู่ภาพคล้ายตามเกณฑ์ที่ตั้งไว้\")"
+     ],
+     "lines": 42
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 0,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/a-round-a/a4__NNP3JAhsdOJR__o0.png",
+     "sha256": "f1f9f209be6f5efd74d794c71d923dafeab17e28ecfc4bfe1504384d1bb75f16",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 1,
+     "kind": "text",
+     "text": "ใหม่: images/Dermatitis_0489.jpg\nเดิม: dog_skin_dataset/bacterial_dermatosis/dataset_3__bacterial_179_jpg.rf.301d60b4b44ccb7dec7ca10b5b11c175.jpg\nวิธีเทียบ: ต้นฉบับ"
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 2,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/a-round-a/a4__NNP3JAhsdOJR__o2.png",
+     "sha256": "b87f6786037c1e8b1f5473e26c0b060a3532e122db676d60ba12a93ab5198a21",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 3,
+     "kind": "text",
+     "text": "ใหม่: images/Dermatitis_3114.jpg\nเดิม: dog_skin_dataset/dermatitis/dataset_1__Hot-Spot-on-_Chance_-How-to-treat-a-dog-that-you-can_t-touch_-000619_png_jpg.rf.4ea6cd5b88f6f980c84e91d3b2956c20.jpg\nวิธีเทียบ: กลับซ้าย–ขวา"
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 4,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/a-round-a/a4__NNP3JAhsdOJR__o4.png",
+     "sha256": "f9c2a630ab9562271779080e8176d068344312fe55c340d1065ede503bfe8104",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 5,
+     "kind": "text",
+     "text": "ใหม่: images/Dermatitis_3179.jpg\nเดิม: dog_skin_dataset/bacterial_dermatosis/dataset_3__bacterial_281_jpg.rf.b91b3666bc2ae6679a6fbb85c250c4e6.jpg\nวิธีเทียบ: ต้นฉบับ"
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 6,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/a-round-a/a4__NNP3JAhsdOJR__o6.png",
+     "sha256": "099c1e83da21f5fc4ec0a1c66264460ec941418f9095b39b7071c6cf0b427ec3",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 7,
+     "kind": "text",
+     "text": "ใหม่: images/Dermatitis_0478.jpg\nเดิม: dog_skin_dataset/bacterial_dermatosis/dataset_3__bacterial_235_jpg.rf.b8ab4c7cf683044088122e6363d9a6b1.jpg\nวิธีเทียบ: ต้นฉบับ"
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 8,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/a-round-a/a4__NNP3JAhsdOJR__o8.png",
+     "sha256": "0cd9bad211222e9a346689d6090103cad0ce5b5360f3177e72b65306340c1e91",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 9,
+     "kind": "text",
+     "text": "ใหม่: images/Dermatitis_0519.jpg\nเดิม: dog_skin_dataset/bacterial_dermatosis/dataset_3__bacterial_91_jpg.rf.4d5d61d9ca8ae6c39d7e3600fa2bec81.jpg\nวิธีเทียบ: ต้นฉบับ"
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 10,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/a-round-a/a4__NNP3JAhsdOJR__o10.png",
+     "sha256": "b768891feaadc934ee044cbd8dd4e3f7da33e3b1e035b7753310fb37351aaca1",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 11,
+     "kind": "text",
+     "text": "ใหม่: images/Dermatitis_0150.jpg\nเดิม: dog_skin_dataset/bacterial_dermatosis/dataset_3__bacterial_37_jpg.rf.942d04ada4e2ac327a9abe77da44c0fe.jpg\nวิธีเทียบ: กลับซ้าย–ขวา"
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 12,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/a-round-a/a4__NNP3JAhsdOJR__o12.png",
+     "sha256": "f4f43ec3350189045e3be6cda9189e20730df82a43f420167b96b273f7525c58",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 13,
+     "kind": "text",
+     "text": "ใหม่: images/Dermatitis_0148.jpg\nเดิม: dog_skin_dataset/bacterial_dermatosis/dataset_3__bacterial_21_jpg.rf.61bef15ee1aa3a93255473c3d4898ca9.jpg\nวิธีเทียบ: ต้นฉบับ"
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 14,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/a-round-a/a4__NNP3JAhsdOJR__o14.png",
+     "sha256": "a2d4337f0444a058ba0ca6e93a7f97c33368fea3c42bb3cc71cb049590894417",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 15,
+     "kind": "text",
+     "text": "ใหม่: images/Dermatitis_0440.jpg\nเดิม: dog_skin_dataset/bacterial_dermatosis/dataset_3__bacterial_31_jpg.rf.6826b45a5f7c21122a8696b46aec05b5.jpg\nวิธีเทียบ: ต้นฉบับ"
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 16,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/a-round-a/a4__NNP3JAhsdOJR__o16.png",
+     "sha256": "7a1e649435a15118db81f25d1ca6f1fac8c151f7b3d294796423de636cd45dde",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 17,
+     "kind": "text",
+     "text": "ใหม่: images/Dermatitis_0263.jpg\nเดิม: dog_skin_dataset/bacterial_dermatosis/dataset_2__bacterial_151_jpg.rf.0c915edd1a4d6a8866d7e80023b1ffde.jpg\nวิธีเทียบ: ต้นฉบับ"
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 18,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/a-round-a/a4__NNP3JAhsdOJR__o18.png",
+     "sha256": "3e60fef4d8c0adae81cd81de6f18f980fa9d7e9a34d7fffe3fe90abbc0169264",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "NNP3JAhsdOJR",
+     "index": 19,
+     "kind": "text",
+     "text": "ใหม่: images/Dermatitis_0085.jpg\nเดิม: dog_skin_dataset/hypersensitivity/dataset_3__hypersensitivity_74_jpg.rf.257b7b55248541fa5fb0cab3d3a01beb.jpg\nวิธีเทียบ: ต้นฉบับ"
+    }
+   ],
+   "skipped": [],
+   "withheld": []
+  },
+  "a5": {
+   "heading": "(ไม่มีหัวข้อ) เพิ่ม 155 ภาพเข้า ZIP ใหม่",
+   "deps": [
+    [
+     "a3",
+     "ใช้ comparison_df ที่มี 155 ภาพ “ยังไม่พบภาพซ้ำตามเกณฑ์”"
+    ],
+    [
+     "a1",
+     "ใช้ OLD_ZIP / NEW_ZIP / PROJECT_DIR"
+    ]
+   ],
+   "notes": [
+    "Output ตั้งชื่อ ZIP ว่า dog_skin_dataset_plus155_20261124_213348_248405.zip แต่รอบ B ใช้ไฟล์ชื่อ dog_skin_dataset_NewAdd.zip ที่มี 13,570 ภาพเท่ากัน Notebook ไม่ได้บันทึกขั้นเปลี่ยนชื่อ จึงยืนยันไม่ได้ว่าเป็นไฟล์เดียวกัน"
+   ],
+   "cells": [
+    {
+     "id": "RMpoYbMgeqdX",
+     "position": 10,
+     "codeIndex": 6,
+     "execution": null,
+     "code": "import zipfile\nimport shutil\nimport re\nfrom datetime import datetime\nfrom uuid import uuid4\nfrom pathlib import PurePosixPath\nfrom tqdm.auto import tqdm\n\n# เลือกเฉพาะ 155 ภาพที่ยังไม่พบภาพซ้ำตามเกณฑ์\nselected = comparison_df.loc[\n    comparison_df[\"status\"] == \"ยังไม่พบภาพซ้ำตามเกณฑ์\",\n    \"new_path\"\n].tolist()\n\nif len(selected) != 155 or len(set(selected)) != 155:\n    raise ValueError(\n        f\"พบ {len(selected)} รายการ ควรเป็น 155 ภาพไม่ซ้ำชื่อ \"\n        \"กรุณาตรวจผลเปรียบเทียบก่อน\"\n    )\n\n# ตั้งชื่อใหม่ทุกครั้ง เพื่อไม่เขียนทับ ZIP เดิม\nrun_id = datetime.now().strftime(\"%Y%m%d_%H%M%S\") + \"_\" + uuid4().hex[:6]\nOUTPUT_ZIP = PROJECT_DIR / f\"dog_skin_dataset_plus155_{run_id}.zip\"\nTEMP_ZIP = OUTPUT_ZIP.with_suffix(\".zip.partial\")\nLOG_PATH = PROJECT_DIR / f\"added_dermatitis_{run_id}.csv\"\n\nTARGET_FOLDER = \"dog_skin_dataset/dermatitis\"\nadded = []\n\ntry:\n    with zipfile.ZipFile(OLD_ZIP) as old_z, \\\n         zipfile.ZipFile(NEW_ZIP) as new_z, \\\n         zipfile.ZipFile(\n             TEMP_ZIP, \"w\",\n             compression=zipfile.ZIP_DEFLATED,\n             compresslevel=6,\n             allowZip64=True\n         ) as out_z:\n\n        existing_names = set(old_z.namelist())\n\n        if not any(\n            name.startswith(TARGET_FOLDER + \"/\")\n            for name in existing_names\n        ):\n            raise ValueError(\"ไม่พบโฟลเดอร์ dermatitis ตามพาธที่กำหนด\")\n\n        # คัดลอกข้อมูลเดิมทั้งหมด โดยไม่แตก ZIP ลง Drive\n        for info in tqdm(old_z.infolist(), desc=\"คัดลอกชุดเดิม\"):\n            if info.is_dir():\n                out_z.writestr(info, b\"\")\n            else:\n                with old_z.open(info) as src, \\\n                     out_z.open(info, \"w\", force_zip64=True) as dst:\n                    shutil.copyfileobj(src, dst, length=1024 * 1024)\n\n        # เพิ่มภาพใหม่เข้าในคลาสเดิม\n        for i, source_path in enumerate(\n            tqdm(selected, desc=\"เพิ่ม Dermatitis\"), start=1\n        ):\n            filename = PurePosixPath(source_path).name\n            filename = re.sub(r\"[^A-Za-z0-9._-]\", \"_\", filename)\n\n            target_path = (\n                f\"{TARGET_FOLDER}/vetderm_{run_id}_{i:04d}_{filename}\"\n            )\n\n            if target_path in existing_names:\n                raise ValueError(f\"ชื่อไฟล์ชนกัน: {target_path}\")\n\n            with new_z.open(source_path) as src, \\\n                 out_z.open(target_path, \"w\", force_zip64=True) as dst:\n                shutil.copyfileobj(src, dst, length=1024 * 1024)\n\n            existing_names.add(target_path)\n            added.append({\n                \"source_zip\": NEW_ZIP.name,\n                \"source_path\": source_path,\n                \"target_path\": target_path,\n            })\n\n    # ตรวจความสมบูรณ์ก่อนประกาศเป็น ZIP ที่เสร็จแล้ว\n    print(\"กำลังตรวจความสมบูรณ์ ZIP...\")\n    with zipfile.ZipFile(TEMP_ZIP) as check_z:\n        bad_file = check_z.testzip()\n        if bad_file is not None:\n            raise ValueError(f\"พบไฟล์เสีย: {bad_file}\")\n\n        image_names = [\n            name for name in check_z.namelist() if is_image(name)\n        ]\n        dermatitis_count = sum(\n            name.startswith(TARGET_FOLDER + \"/\")\n            for name in image_names\n        )\n\n        if len(image_names) != 13570 or dermatitis_count != 1227:\n            raise ValueError(\n                f\"จำนวนภาพไม่ตรง: ทั้งหมด {len(image_names)}, \"\n                f\"Dermatitis {dermatitis_count}\"\n            )\n\n    pd.DataFrame(added).to_csv(\n        LOG_PATH, index=False, encoding=\"utf-8-sig\"\n    )\n    TEMP_ZIP.rename(OUTPUT_ZIP)\n\n    print(\"\\n✅ สร้าง ZIP ใหม่สำเร็จ\")\n    print(\"ภาพทั้งหมด:\", len(image_names))\n    print(\"Dermatitis:\", dermatitis_count)\n    print(\"ZIP ใหม่:\", OUTPUT_ZIP)\n    print(\"บันทึกที่มาภาพ:\", LOG_PATH)\n\nexcept Exception:\n    print(\"ยังสร้างไม่สำเร็จ ZIP เดิมไม่ได้ถูกแก้ไข\")\n    print(\"ไฟล์ชั่วคราว:\", TEMP_ZIP)\n    raise",
+     "sourceSha": "54a1b16ea9e12405183b8b399313139eb66cb71123688da394c0db133febe075",
+     "masked": false,
+     "parts": [
+      "import zipfile\nimport shutil\nimport re\nfrom datetime import datetime\nfrom uuid import uuid4\nfrom pathlib import PurePosixPath\nfrom tqdm.auto import tqdm\n\n# เลือกเฉพาะ 155 ภาพที่ยังไม่พบภาพซ้ำตามเกณฑ์\nselected = comparison_df.loc[\n    comparison_df[\"status\"] == \"ยังไม่พบภาพซ้ำตามเกณฑ์\",\n    \"new_path\"\n].tolist()\n\nif len(selected) != 155 or len(set(selected)) != 155:\n    raise ValueError(\n        f\"พบ {len(selected)} รายการ ควรเป็น 155 ภาพไม่ซ้ำชื่อ \"\n        \"กรุณาตรวจผลเปรียบเทียบก่อน\"\n    )\n\n# ตั้งชื่อใหม่ทุกครั้ง เพื่อไม่เขียนทับ ZIP เดิม\nrun_id = datetime.now().strftime(\"%Y%m%d_%H%M%S\") + \"_\" + uuid4().hex[:6]\nOUTPUT_ZIP = PROJECT_DIR / f\"dog_skin_dataset_plus155_{run_id}.zip\"\nTEMP_ZIP = OUTPUT_ZIP.with_suffix(\".zip.partial\")\nLOG_PATH = PROJECT_DIR / f\"added_dermatitis_{run_id}.csv\"\n\nTARGET_FOLDER = \"dog_skin_dataset/dermatitis\"\nadded = []\n\ntry:\n    with zipfile.ZipFile(OLD_ZIP) as old_z, \\\n         zipfile.ZipFile(NEW_ZIP) as new_z, \\\n         zipfile.ZipFile(\n             TEMP_ZIP, \"w\",\n             compression=zipfile.ZIP_DEFLATED,\n             compresslevel=6,\n             allowZip64=True\n         ) as out_z:\n\n        existing_names = set(old_z.namelist())\n\n        if not any(\n            name.startswith(TARGET_FOLDER + \"/\")\n            for name in existing_names\n        ):\n            raise ValueError(\"ไม่พบโฟลเดอร์ dermatitis ตามพาธที่กำหนด\")\n\n        # คัดลอกข้อมูลเดิมทั้งหมด โดยไม่แตก ZIP ลง Drive\n        for info in tqdm(old_z.infolist(), desc=\"คัดลอกชุดเดิม\"):\n            if info.is_dir():\n                out_z.writestr(info, b\"\")\n            else:\n                with old_z.open(info) as src, \\\n                     out_z.open(info, \"w\", force_zip64=True) as dst:\n                    shutil.copyfileobj(src, dst, length=1024 * 1024)\n\n        # เพิ่มภาพใหม่เข้าในคลาสเดิม\n        for i, source_path in enumerate(\n            tqdm(selected, desc=\"เพิ่ม Dermatitis\"), start=1\n        ):\n            filename = PurePosixPath(source_path).name\n            filename = re.sub(r\"[^A-Za-z0-9._-]\", \"_\", filename)\n\n            target_path = (\n                f\"{TARGET_FOLDER}/vetderm_{run_id}_{i:04d}_{filename}\"\n            )\n\n            if target_path in existing_names:\n                raise ValueError(f\"ชื่อไฟล์ชนกัน: {target_path}\")\n\n            with new_z.open(source_path) as src, \\\n                 out_z.open(target_path, \"w\", force_zip64=True) as dst:\n                shutil.copyfileobj(src, dst, length=1024 * 1024)\n\n            existing_names.add(target_path)\n            added.append({\n                \"source_zip\": NEW_ZIP.name,\n                \"source_path\": source_path,\n                \"target_path\": target_path,\n            })\n\n    # ตรวจความสมบูรณ์ก่อนประกาศเป็น ZIP ที่เสร็จแล้ว\n    print(\"กำลังตรวจความสมบูรณ์ ZIP...\")\n    with zipfile.ZipFile(TEMP_ZIP) as check_z:\n        bad_file = check_z.testzip()\n        if bad_file is not None:\n            raise ValueError(f\"พบไฟล์เสีย: {bad_file}\")\n\n        image_names = [\n            name for name in check_z.namelist() if is_image(name)\n        ]\n        dermatitis_count = sum(\n            name.startswith(TARGET_FOLDER + \"/\")\n            for name in image_names\n        )\n\n        if len(image_names) != 13570 or dermatitis_count != 1227:\n            raise ValueError(\n                f\"จำนวนภาพไม่ตรง: ทั้งหมด {len(image_names)}, \"\n                f\"Dermatitis {dermatitis_count}\"\n            )\n\n    pd.DataFrame(added).to_csv(\n        LOG_PATH, index=False, encoding=\"utf-8-sig\"\n    )\n    TEMP_ZIP.rename(OUTPUT_ZIP)\n\n    print(\"\\n✅ สร้าง ZIP ใหม่สำเร็จ\")\n    print(\"ภาพทั้งหมด:\", len(image_names))\n    print(\"Dermatitis:\", dermatitis_count)\n    print(\"ZIP ใหม่:\", OUTPUT_ZIP)\n    print(\"บันทึกที่มาภาพ:\", LOG_PATH)\n\nexcept Exception:\n    print(\"ยังสร้างไม่สำเร็จ ZIP เดิมไม่ได้ถูกแก้ไข\")\n    print(\"ไฟล์ชั่วคราว:\", TEMP_ZIP)\n    raise"
+     ],
+     "lines": 117
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "RMpoYbMgeqdX",
+     "index": 2,
+     "kind": "text",
+     "text": "กำลังตรวจความสมบูรณ์ ZIP...\n\n✅ สร้าง ZIP ใหม่สำเร็จ\nภาพทั้งหมด: 13570\nDermatitis: 1227\nZIP ใหม่: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/dog_skin_dataset_plus155_20261124_213348_248405.zip\nบันทึกที่มาภาพ: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/added_dermatitis_20261124_213348_248405.csv"
+    }
+   ],
+   "skipped": [
+    {
+     "cell": "RMpoYbMgeqdX",
+     "index": 0,
+     "why": "Progress bar / Widget"
+    },
+    {
+     "cell": "RMpoYbMgeqdX",
+     "index": 1,
+     "why": "Progress bar / Widget"
+    }
+   ],
+   "withheld": []
+  },
+  "b1": {
+   "heading": "(ไม่มีหัวข้อ) ตั้งพาธ ZIP ปัจจุบันและ ZIP ใหม่ 2 ไฟล์",
+   "deps": [],
+   "notes": [],
+   "cells": [
+    {
+     "id": "sBL17IcVgmlS",
+     "position": 11,
+     "codeIndex": 7,
+     "execution": null,
+     "code": "!pip -q install ImageHash Pillow tqdm\n\nfrom pathlib import Path\n\nPROJECT_DIR = Path(\n    \"/content/drive/MyDrive/dog_project/ICEDOG11 25 2026\"\n)\n\nBASE_ZIP = PROJECT_DIR / \"dog_skin_dataset_NewAdd.zip\"\n\nNEW_ZIPS = {\n    \"COCO\": PROJECT_DIR / \"Skin Disease of Dog.v1i.coco.zip\",\n    \"Folder\": PROJECT_DIR / \"Dogs skin disease.v1i.folder.zip\",\n}\n\nfor p in [BASE_ZIP, *NEW_ZIPS.values()]:\n    print(\"✅\" if p.is_file() else \"❌\", p.name)\n    if not p.is_file():\n        raise FileNotFoundError(p)",
+     "sourceSha": "7a7cf5f8f08b4e258a159224b79c3aec5c528c595f28d1de6d794ab09d2c1aec",
+     "masked": false,
+     "parts": [
+      "!pip -q install ImageHash Pillow tqdm\n\nfrom pathlib import Path\n\nPROJECT_DIR = Path(\n    \"/content/drive/MyDrive/dog_project/ICEDOG11 25 2026\"\n)\n\nBASE_ZIP = PROJECT_DIR / \"dog_skin_dataset_NewAdd.zip\"\n\nNEW_ZIPS = {\n    \"COCO\": PROJECT_DIR / \"Skin Disease of Dog.v1i.coco.zip\",\n    \"Folder\": PROJECT_DIR / \"Dogs skin disease.v1i.folder.zip\",\n}\n\nfor p in [BASE_ZIP, *NEW_ZIPS.values()]:\n    print(\"✅\" if p.is_file() else \"❌\", p.name)\n    if not p.is_file():\n        raise FileNotFoundError(p)"
+     ],
+     "lines": 19
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "sBL17IcVgmlS",
+     "index": 0,
+     "kind": "text",
+     "text": "✅ dog_skin_dataset_NewAdd.zip\n✅ Skin Disease of Dog.v1i.coco.zip\n✅ Dogs skin disease.v1i.folder.zip"
+    }
+   ],
+   "skipped": [],
+   "withheld": []
+  },
+  "b2": {
+   "heading": "เซลล์ 2 — อ่านคลาสและจำนวนภาพจากทั้งสาม ZIP",
+   "deps": [
+    [
+     "b1",
+     "ใช้ BASE_ZIP, NEW_ZIPS"
+    ]
+   ],
+   "notes": [],
+   "cells": [
+    {
+     "id": "UDAMKgCNhCtG",
+     "position": 13,
+     "codeIndex": 8,
+     "execution": null,
+     "code": "import zipfile\nimport json\nimport re\nimport posixpath\nfrom pathlib import PurePosixPath\nfrom collections import defaultdict, Counter\nimport pandas as pd\nfrom IPython.display import display\n\nEXTS = {\".jpg\", \".jpeg\", \".png\", \".webp\", \".bmp\", \".tif\", \".tiff\"}\n\nALIASES = {\n    \"bacterial_dermatosis\": \"bacterial_dermatosis\",\n    \"demodicosis\": \"demodicosis\",\n    \"dermatitis\": \"dermatitis\",\n    \"fungal_infection\": \"fungal_infection\",\n    \"fungal_infections\": \"fungal_infection\",\n    \"healthy\": \"healthy\",\n    \"hypersensitivity\": \"hypersensitivity\",\n}\n\ndef normalize(s):\n    return re.sub(r\"[\\s-]+\", \"_\", str(s).strip().lower())\n\ndef infer_class(path):\n    p = PurePosixPath(path)\n    labels = {\n        ALIASES[normalize(part)]\n        for part in p.parts[:-1]\n        if normalize(part) in ALIASES\n    }\n    if len(labels) == 1:\n        return next(iter(labels))\n    if labels:\n        return None\n\n    stem = normalize(p.stem)\n    for alias in sorted(ALIASES, key=len, reverse=True):\n        if stem == alias or stem.startswith(alias + \"_\"):\n            return ALIASES[alias]\n    return None\n\ndef read_inventory(path, source, coco=False):\n    rows = []\n\n    with zipfile.ZipFile(path) as z:\n        if len(z.namelist()) != len(set(z.namelist())):\n            raise ValueError(f\"พบชื่อไฟล์ซ้ำภายใน ZIP: {path.name}\")\n\n        images = [\n            n for n in z.namelist()\n            if not n.endswith(\"/\")\n            and PurePosixPath(n).suffix.lower() in EXTS\n            and \"__MACOSX\" not in PurePosixPath(n).parts\n            and not PurePosixPath(n).name.startswith(\".\")\n        ]\n\n        image_set = set(images)\n        annotation_labels = defaultdict(list)\n\n        if coco:\n            basename_map = defaultdict(list)\n            for n in images:\n                basename_map[PurePosixPath(n).name].append(n)\n\n            found_coco = False\n\n            for annotation_file in z.namelist():\n                if not annotation_file.lower().endswith(\".json\"):\n                    continue\n                try:\n                    data = json.loads(z.read(annotation_file))\n                except (ValueError, UnicodeDecodeError):\n                    continue\n\n                if not isinstance(data, dict) or not all(\n                    k in data for k in [\"images\", \"annotations\", \"categories\"]\n                ):\n                    continue\n\n                found_coco = True\n                categories = {\n                    c[\"id\"]: c[\"name\"] for c in data[\"categories\"]\n                }\n                labels_by_image = defaultdict(set)\n\n                for a in data[\"annotations\"]:\n                    labels_by_image[a[\"image_id\"]].add(a[\"category_id\"])\n\n                for image in data[\"images\"]:\n                    filename = image[\"file_name\"].replace(\"\\\\\", \"/\")\n\n                    possible = {\n                        posixpath.normpath(filename),\n                        posixpath.normpath(posixpath.join(\n                            posixpath.dirname(annotation_file), filename\n                        )),\n                    }\n                    matches = possible & image_set\n\n                    if not matches:\n                        matches = set(\n                            basename_map[PurePosixPath(filename).name]\n                        )\n\n                    if len(matches) != 1:\n                        raise ValueError(\n                            f\"จับคู่ COCO กับรูปไม่ได้ชัดเจน: {filename}\"\n                        )\n\n                    name = next(iter(matches))\n                    ids = labels_by_image.get(image[\"id\"], set())\n\n                    # หลายกล่องโรคเดียวกันได้ แต่หลายประเภทโรคต้องตรวจเอง\n                    label = None\n                    if len(ids) == 1:\n                        raw = categories.get(next(iter(ids)), \"\")\n                        label = ALIASES.get(normalize(raw))\n\n                    annotation_labels[name].append(label)\n\n            if not found_coco:\n                raise ValueError(\"ไม่พบ COCO annotations\")\n\n        for name in images:\n            if coco:\n                labels = set(annotation_labels.get(name, []))\n                label = (\n                    next(iter(labels))\n                    if len(labels) == 1 and None not in labels\n                    else None\n                )\n            else:\n                label = infer_class(name)\n\n            rows.append({\n                \"source\": source,\n                \"archive\": str(path),\n                \"path\": name,\n                \"class\": label,\n            })\n\n    return rows\n\nbase_inventory = read_inventory(BASE_ZIP, \"Current\")\n\nif any(r[\"class\"] is None for r in base_inventory):\n    display(pd.DataFrame([\n        r for r in base_inventory if r[\"class\"] is None\n    ]).head(20))\n    raise ValueError(\"ชุดปัจจุบันมีภาพที่ยังระบุคลาสไม่ได้ ต้องตรวจพาธก่อน\")\n\nnew_inventory = []\nfor source, path in NEW_ZIPS.items():\n    new_inventory += read_inventory(\n        path, source, coco=(source == \"COCO\")\n    )\n\ninventory_df = pd.DataFrame(base_inventory + new_inventory)\n\ndisplay(pd.crosstab(\n    inventory_df[\"class\"].fillna(\"ไม่ตรงคลาส / ต้องตรวจ\"),\n    inventory_df[\"source\"]\n))\n\nbase_counts = Counter(r[\"class\"] for r in base_inventory)\n\n# นับจาก ZIP ปัจจุบันจริง ไม่ใช้จำนวนจากภาพตารางเก่า\nneeds = {\n    c: 2000 - base_counts[c]\n    for c in sorted(set(ALIASES.values()))\n    if base_counts[c] < 2000\n}\n\nprint(\"คลาสที่ต้องการเพิ่ม\")\ndisplay(pd.DataFrame([\n    {\"class\": c, \"ปัจจุบัน\": base_counts[c], \"ขาดถึง 2000\": n}\n    for c, n in needs.items()\n]))\n\nprint(\"คลาสไม่ตรง / ภาพ COCO หลายโรค จะไม่นำมาคัดรวมอัตโนมัติ\")",
+     "sourceSha": "b6184929d41d843284e30c0c9470c1d5c78ae117f9f06342721a85f11677392f",
+     "masked": false,
+     "parts": [
+      "import zipfile\nimport json\nimport re\nimport posixpath\nfrom pathlib import PurePosixPath\nfrom collections import defaultdict, Counter\nimport pandas as pd\nfrom IPython.display import display\n\nEXTS = {\".jpg\", \".jpeg\", \".png\", \".webp\", \".bmp\", \".tif\", \".tiff\"}\n\nALIASES = {\n    \"bacterial_dermatosis\": \"bacterial_dermatosis\",\n    \"demodicosis\": \"demodicosis\",\n    \"dermatitis\": \"dermatitis\",\n    \"fungal_infection\": \"fungal_infection\",\n    \"fungal_infections\": \"fungal_infection\",\n    \"healthy\": \"healthy\",\n    \"hypersensitivity\": \"hypersensitivity\",\n}\n\ndef normalize(s):\n    return re.sub(r\"[\\s-]+\", \"_\", str(s).strip().lower())\n\ndef infer_class(path):\n    p = PurePosixPath(path)\n    labels = {\n        ALIASES[normalize(part)]\n        for part in p.parts[:-1]\n        if normalize(part) in ALIASES\n    }\n    if len(labels) == 1:\n        return next(iter(labels))\n    if labels:\n        return None\n\n    stem = normalize(p.stem)\n    for alias in sorted(ALIASES, key=len, reverse=True):\n        if stem == alias or stem.startswith(alias + \"_\"):\n            return ALIASES[alias]\n    return None\n\ndef read_inventory(path, source, coco=False):\n    rows = []\n\n    with zipfile.ZipFile(path) as z:\n        if len(z.namelist()) != len(set(z.namelist())):\n            raise ValueError(f\"พบชื่อไฟล์ซ้ำภายใน ZIP: {path.name}\")\n\n        images = [\n            n for n in z.namelist()\n            if not n.endswith(\"/\")\n            and PurePosixPath(n).suffix.lower() in EXTS\n            and \"__MACOSX\" not in PurePosixPath(n).parts\n            and not PurePosixPath(n).name.startswith(\".\")\n        ]\n\n        image_set = set(images)\n        annotation_labels = defaultdict(list)\n\n        if coco:\n            basename_map = defaultdict(list)\n            for n in images:\n                basename_map[PurePosixPath(n).name].append(n)\n\n            found_coco = False\n\n            for annotation_file in z.namelist():\n                if not annotation_file.lower().endswith(\".json\"):\n                    continue\n                try:\n                    data = json.loads(z.read(annotation_file))\n                except (ValueError, UnicodeDecodeError):\n                    continue\n\n                if not isinstance(data, dict) or not all(\n                    k in data for k in [\"images\", \"annotations\", \"categories\"]\n                ):\n                    continue\n\n                found_coco = True\n                categories = {\n                    c[\"id\"]: c[\"name\"] for c in data[\"categories\"]\n                }\n                labels_by_image = defaultdict(set)\n\n                for a in data[\"annotations\"]:\n                    labels_by_image[a[\"image_id\"]].add(a[\"category_id\"])\n\n                for image in data[\"images\"]:\n                    filename = image[\"file_name\"].replace(\"\\\\\", \"/\")\n\n                    possible = {\n                        posixpath.normpath(filename),\n                        posixpath.normpath(posixpath.join(\n                            posixpath.dirname(annotation_file), filename\n                        )),\n                    }\n                    matches = possible & image_set\n\n                    if not matches:\n                        matches = set(\n                            basename_map[PurePosixPath(filename).name]\n                        )\n\n                    if len(matches) != 1:\n                        raise ValueError(\n                            f\"จับคู่ COCO กับรูปไม่ได้ชัดเจน: {filename}\"\n                        )\n\n                    name = next(iter(matches))\n                    ids = labels_by_image.get(image[\"id\"], set())\n\n                    # หลายกล่องโรคเดียวกันได้ แต่หลายประเภทโรคต้องตรวจเอง\n                    label = None\n                    if len(ids) == 1:\n                        raw = categories.get(next(iter(ids)), \"\")\n                        label = ALIASES.get(normalize(raw))\n\n                    annotation_labels[name].append(label)\n\n            if not found_coco:\n                raise ValueError(\"ไม่พบ COCO annotations\")\n\n        for name in images:\n            if coco:\n                labels = set(annotation_labels.get(name, []))\n                label = (\n                    next(iter(labels))\n                    if len(labels) == 1 and None not in labels\n                    else None\n                )\n            else:\n                label = infer_class(name)\n\n            rows.append({\n                \"source\": source,\n                \"archive\": str(path),\n                \"path\": name,\n                \"class\": label,\n            })\n\n    return rows\n\nbase_inventory = read_inventory(BASE_ZIP, \"Current\")\n\nif any(r[\"class\"] is None for r in base_inventory):\n    display(pd.DataFrame([\n        r for r in base_inventory if r[\"class\"] is None\n    ]).head(20))\n    raise ValueError(\"ชุดปัจจุบันมีภาพที่ยังระบุคลาสไม่ได้ ต้องตรวจพาธก่อน\")\n\nnew_inventory = []\nfor source, path in NEW_ZIPS.items():\n    new_inventory += read_inventory(\n        path, source, coco=(source == \"COCO\")\n    )\n\ninventory_df = pd.DataFrame(base_inventory + new_inventory)\n\ndisplay(pd.crosstab(\n    inventory_df[\"class\"].fillna(\"ไม่ตรงคลาส / ต้องตรวจ\"),\n    inventory_df[\"source\"]\n))\n\nbase_counts = Counter(r[\"class\"] for r in base_inventory)\n\n# นับจาก ZIP ปัจจุบันจริง ไม่ใช้จำนวนจากภาพตารางเก่า\nneeds = {\n    c: 2000 - base_counts[c]\n    for c in sorted(set(ALIASES.values()))\n    if base_counts[c] < 2000\n}\n\nprint(\"คลาสที่ต้องการเพิ่ม\")\ndisplay(pd.DataFrame([\n    {\"class\": c, \"ปัจจุบัน\": base_counts[c], \"ขาดถึง 2000\": n}\n    for c, n in needs.items()\n]))\n\nprint(\"คลาสไม่ตรง / ภาพ COCO หลายโรค จะไม่นำมาคัดรวมอัตโนมัติ\")"
+     ],
+     "lines": 181
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "UDAMKgCNhCtG",
+     "index": 0,
+     "kind": "table",
+     "head": [
+      [
+       "source",
+       "COCO",
+       "Current",
+       "Folder"
+      ],
+      [
+       "class",
+       "",
+       "",
+       ""
+      ]
+     ],
+     "rows": [
+      [
+       "bacterial_dermatosis",
+       "0",
+       "1446",
+       "0"
+      ],
+      [
+       "demodicosis",
+       "0",
+       "1475",
+       "862"
+      ],
+      [
+       "dermatitis",
+       "532",
+       "1227",
+       "785"
+      ],
+      [
+       "fungal_infection",
+       "0",
+       "4647",
+       "484"
+      ],
+      [
+       "healthy",
+       "0",
+       "3037",
+       "700"
+      ],
+      [
+       "hypersensitivity",
+       "0",
+       "1738",
+       "284"
+      ],
+      [
+       "ไม่ตรงคลาส / ต้องตรวจ",
+       "1929",
+       "0",
+       "1118"
+      ]
+     ],
+     "plain": "source                 COCO  Current  Folder\nclass                                       \nbacterial_dermatosis      0     1446       0\ndemodicosis               0     1475     862\ndermatitis              532     1227     785\nfungal_infection          0     4647     484\nhealthy                   0     3037     700\nhypersensitivity          0     1738     284\nไม่ตรงคลาส / ต้องตรวจ  1929        0    1118"
+    },
+    {
+     "cell": "UDAMKgCNhCtG",
+     "index": 1,
+     "kind": "text",
+     "text": "คลาสที่ต้องการเพิ่ม"
+    },
+    {
+     "cell": "UDAMKgCNhCtG",
+     "index": 2,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "class",
+       "ปัจจุบัน",
+       "ขาดถึง 2000"
+      ]
+     ],
+     "rows": [
+      [
+       "0",
+       "bacterial_dermatosis",
+       "1446",
+       "554"
+      ],
+      [
+       "1",
+       "demodicosis",
+       "1475",
+       "525"
+      ],
+      [
+       "2",
+       "dermatitis",
+       "1227",
+       "773"
+      ],
+      [
+       "3",
+       "hypersensitivity",
+       "1738",
+       "262"
+      ]
+     ],
+     "plain": "                  class  ปัจจุบัน  ขาดถึง 2000\n0  bacterial_dermatosis      1446          554\n1           demodicosis      1475          525\n2            dermatitis      1227          773\n3      hypersensitivity      1738          262"
+    },
+    {
+     "cell": "UDAMKgCNhCtG",
+     "index": 3,
+     "kind": "text",
+     "text": "คลาสไม่ตรง / ภาพ COCO หลายโรค จะไม่นำมาคัดรวมอัตโนมัติ"
+    }
+   ],
+   "skipped": [],
+   "withheld": []
+  },
+  "b3": {
+   "heading": "เซลล์ 3 — ตรวจภาพซ้ำและคล้าย",
+   "deps": [
+    [
+     "b2",
+     "ใช้ base_inventory, new_inventory, needs"
+    ]
+   ],
+   "notes": [
+    "ผลของรอบนี้ไม่ได้ถูกนำไปรวม ZIP — รอบ C ตรวจใหม่ด้วยเกณฑ์ pHash ≤ 5 และ dHash ≤ 10 และใช้ตัวเลขของรอบ C ในการเพิ่มภาพ"
+   ],
+   "cells": [
+    {
+     "id": "c-kFFM-ehKZV",
+     "position": 15,
+     "codeIndex": 9,
+     "execution": null,
+     "code": "import io\nimport hashlib\nimport imagehash\nfrom PIL import Image, ImageOps\nfrom tqdm.auto import tqdm\nfrom datetime import datetime\nfrom uuid import uuid4\n\nREPORT_DIR = PROJECT_DIR / (\n    \"check_additions_\" +\n    datetime.now().strftime(\"%Y%m%d_%H%M%S\") +\n    \"_\" + uuid4().hex[:6]\n)\nREPORT_DIR.mkdir(parents=True)\n\nTHRESHOLD = 6  # pHash ต่างกันไม่เกิน 6 จาก 64 บิต = ส่งตรวจภาพคล้าย\nread_errors = []\n\ndef fingerprint(rows):\n    records = []\n    groups = defaultdict(list)\n\n    for r in rows:\n        groups[r[\"archive\"]].append(r)\n\n    for archive, items in groups.items():\n        with zipfile.ZipFile(archive) as z:\n            for r in tqdm(items, desc=Path(archive).name):\n                try:\n                    raw = z.read(r[\"path\"])\n                    with Image.open(io.BytesIO(raw)) as original:\n                        im = ImageOps.exif_transpose(original).convert(\"RGB\")\n\n                        records.append({\n                            **r,\n                            \"file_hash\": hashlib.sha256(raw).hexdigest(),\n                            \"pixel_hash\": hashlib.sha256(\n                                f\"{im.size}:RGB:\".encode() + im.tobytes()\n                            ).hexdigest(),\n                            \"phash\": int(str(imagehash.phash(im)), 16),\n                            \"mirror\": int(str(imagehash.phash(\n                                ImageOps.mirror(im)\n                            )), 16),\n                        })\n                except Exception as exc:\n                    read_errors.append({**r, \"error\": str(exc)})\n\n    return records\n\nbase_records = fingerprint(base_inventory)\n\nif read_errors:\n    pd.DataFrame(read_errors).to_csv(\n        REPORT_DIR / \"read_errors.csv\",\n        index=False, encoding=\"utf-8-sig\"\n    )\n    raise ValueError(\"ภาพเดิมอ่านไม่ครบ ต้องแก้ก่อนตรวจซ้ำ\")\n\neligible = [\n    r for r in new_inventory if r[\"class\"] in needs\n]\nnew_records = fingerprint(eligible)\n\npd.DataFrame(read_errors).to_csv(\n    REPORT_DIR / \"read_errors.csv\",\n    index=False, encoding=\"utf-8-sig\"\n)\n\nif not new_records:\n    raise ValueError(\"ไม่มีภาพใหม่ที่อ่านสำเร็จและตรงคลาสที่ต้องเพิ่ม\")\n\nfile_lookup = {}\npixel_lookup = {}\nreferences = []\n\ndef add_reference(r):\n    file_lookup.setdefault(r[\"file_hash\"], r)\n    pixel_lookup.setdefault(r[\"pixel_hash\"], r)\n    references.append(r)\n\nfor r in base_records:\n    add_reference(r)\n\nresults = []\n\nfor r in tqdm(\n    sorted(new_records, key=lambda x: (x[\"source\"], x[\"path\"])),\n    desc=\"ตรวจภาพใหม่\"\n):\n    match = file_lookup.get(r[\"file_hash\"])\n    status = \"ไฟล์ซ้ำ\"\n    distance = 0\n    mode = \"ต้นฉบับ\"\n\n    if match is None:\n        match = pixel_lookup.get(r[\"pixel_hash\"])\n        status = \"พิกเซลเหมือนกัน\"\n\n    if match is None:\n        distance = 65\n\n        for ref in references:\n            d1 = (r[\"phash\"] ^ ref[\"phash\"]).bit_count()\n            d2 = (r[\"mirror\"] ^ ref[\"phash\"]).bit_count()\n            d = min(d1, d2)\n\n            if d < distance:\n                match = ref\n                distance = d\n                mode = \"ต้นฉบับ\" if d1 <= d2 else \"กลับซ้าย–ขวา\"\n\n        status = (\n            \"ภาพคล้าย ต้องตรวจ\"\n            if distance <= THRESHOLD\n            else \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n        )\n\n    results.append({\n        \"source\": r[\"source\"],\n        \"archive\": r[\"archive\"],\n        \"path\": r[\"path\"],\n        \"class\": r[\"class\"],\n        \"status\": status,\n        \"distance\": distance,\n        \"mode\": mode,\n        \"match_source\": match[\"source\"],\n        \"match_archive\": match[\"archive\"],\n        \"match_path\": match[\"path\"],\n        \"match_class\": match[\"class\"],\n    })\n\n    # ตรวจภาพใหม่ซ้ำกันเองด้วย รวมทั้งข้าม ZIP\n    add_reference(r)\n\nresult_df = pd.DataFrame(results)\ncandidates = result_df[\n    result_df[\"status\"] == \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n].copy()\n\ninventory_df.to_csv(\n    REPORT_DIR / \"inventory.csv\",\n    index=False, encoding=\"utf-8-sig\"\n)\nresult_df.to_csv(\n    REPORT_DIR / \"comparison.csv\",\n    index=False, encoding=\"utf-8-sig\"\n)\ncandidates.to_csv(\n    REPORT_DIR / \"candidates_pending_review.csv\",\n    index=False, encoding=\"utf-8-sig\"\n)\n\nprint(\"ผลตรวจแยกคลาสและแหล่งข้อมูล\")\ndisplay(pd.crosstab(\n    [result_df[\"class\"], result_df[\"source\"]],\n    result_df[\"status\"]\n))\n\nprint(\"สรุปภาพที่มีโอกาสนำไปเพิ่ม — ยังต้องตรวจภาพก่อน\")\ndisplay(pd.DataFrame([\n    {\n        \"class\": c,\n        \"ปัจจุบัน\": base_counts[c],\n        \"ขาดถึง 2000\": needed,\n        \"ภาพรอตรวจ\": int((candidates[\"class\"] == c).sum()),\n        \"เลือกเพิ่มได้สูงสุดถึงเป้าหมาย\": min(\n            needed, int((candidates[\"class\"] == c).sum())\n        ),\n    }\n    for c, needed in needs.items()\n]))\n\nprint(\"ภาพใหม่อ่านไม่สำเร็จ:\", len(read_errors))\nprint(\"บันทึกรายงาน:\", REPORT_DIR)\nprint(\"ยังไม่มีการรวม ลบ หรือแก้ไข ZIP\")",
+     "sourceSha": "5910ae65c3c9ab58885e55aa97e60840dc9156fa82048768deceb1a409668725",
+     "masked": false,
+     "parts": [
+      "import io\nimport hashlib\nimport imagehash\nfrom PIL import Image, ImageOps\nfrom tqdm.auto import tqdm\nfrom datetime import datetime\nfrom uuid import uuid4\n\nREPORT_DIR = PROJECT_DIR / (\n    \"check_additions_\" +\n    datetime.now().strftime(\"%Y%m%d_%H%M%S\") +\n    \"_\" + uuid4().hex[:6]\n)\nREPORT_DIR.mkdir(parents=True)\n\nTHRESHOLD = 6  # pHash ต่างกันไม่เกิน 6 จาก 64 บิต = ส่งตรวจภาพคล้าย\nread_errors = []\n\ndef fingerprint(rows):\n    records = []\n    groups = defaultdict(list)\n\n    for r in rows:\n        groups[r[\"archive\"]].append(r)\n\n    for archive, items in groups.items():\n        with zipfile.ZipFile(archive) as z:\n            for r in tqdm(items, desc=Path(archive).name):\n                try:\n                    raw = z.read(r[\"path\"])\n                    with Image.open(io.BytesIO(raw)) as original:\n                        im = ImageOps.exif_transpose(original).convert(\"RGB\")\n\n                        records.append({\n                            **r,\n                            \"file_hash\": hashlib.sha256(raw).hexdigest(),\n                            \"pixel_hash\": hashlib.sha256(\n                                f\"{im.size}:RGB:\".encode() + im.tobytes()\n                            ).hexdigest(),\n                            \"phash\": int(str(imagehash.phash(im)), 16),\n                            \"mirror\": int(str(imagehash.phash(\n                                ImageOps.mirror(im)\n                            )), 16),\n                        })\n                except Exception as exc:\n                    read_errors.append({**r, \"error\": str(exc)})\n\n    return records\n\nbase_records = fingerprint(base_inventory)\n\nif read_errors:\n    pd.DataFrame(read_errors).to_csv(\n        REPORT_DIR / \"read_errors.csv\",\n        index=False, encoding=\"utf-8-sig\"\n    )\n    raise ValueError(\"ภาพเดิมอ่านไม่ครบ ต้องแก้ก่อนตรวจซ้ำ\")\n\neligible = [\n    r for r in new_inventory if r[\"class\"] in needs\n]\nnew_records = fingerprint(eligible)\n\npd.DataFrame(read_errors).to_csv(\n    REPORT_DIR / \"read_errors.csv\",\n    index=False, encoding=\"utf-8-sig\"\n)\n\nif not new_records:\n    raise ValueError(\"ไม่มีภาพใหม่ที่อ่านสำเร็จและตรงคลาสที่ต้องเพิ่ม\")\n\nfile_lookup = {}\npixel_lookup = {}\nreferences = []\n\ndef add_reference(r):\n    file_lookup.setdefault(r[\"file_hash\"], r)\n    pixel_lookup.setdefault(r[\"pixel_hash\"], r)\n    references.append(r)\n\nfor r in base_records:\n    add_reference(r)\n\nresults = []\n\nfor r in tqdm(\n    sorted(new_records, key=lambda x: (x[\"source\"], x[\"path\"])),\n    desc=\"ตรวจภาพใหม่\"\n):\n    match = file_lookup.get(r[\"file_hash\"])\n    status = \"ไฟล์ซ้ำ\"\n    distance = 0\n    mode = \"ต้นฉบับ\"\n\n    if match is None:\n        match = pixel_lookup.get(r[\"pixel_hash\"])\n        status = \"พิกเซลเหมือนกัน\"\n\n    if match is None:\n        distance = 65\n\n        for ref in references:\n            d1 = (r[\"phash\"] ^ ref[\"phash\"]).bit_count()\n            d2 = (r[\"mirror\"] ^ ref[\"phash\"]).bit_count()\n            d = min(d1, d2)\n\n            if d < distance:\n                match = ref\n                distance = d\n                mode = \"ต้นฉบับ\" if d1 <= d2 else \"กลับซ้าย–ขวา\"\n\n        status = (\n            \"ภาพคล้าย ต้องตรวจ\"\n            if distance <= THRESHOLD\n            else \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n        )\n\n    results.append({\n        \"source\": r[\"source\"],\n        \"archive\": r[\"archive\"],\n        \"path\": r[\"path\"],\n        \"class\": r[\"class\"],\n        \"status\": status,\n        \"distance\": distance,\n        \"mode\": mode,\n        \"match_source\": match[\"source\"],\n        \"match_archive\": match[\"archive\"],\n        \"match_path\": match[\"path\"],\n        \"match_class\": match[\"class\"],\n    })\n\n    # ตรวจภาพใหม่ซ้ำกันเองด้วย รวมทั้งข้าม ZIP\n    add_reference(r)\n\nresult_df = pd.DataFrame(results)\ncandidates = result_df[\n    result_df[\"status\"] == \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n].copy()\n\ninventory_df.to_csv(\n    REPORT_DIR / \"inventory.csv\",\n    index=False, encoding=\"utf-8-sig\"\n)\nresult_df.to_csv(\n    REPORT_DIR / \"comparison.csv\",\n    index=False, encoding=\"utf-8-sig\"\n)\ncandidates.to_csv(\n    REPORT_DIR / \"candidates_pending_review.csv\",\n    index=False, encoding=\"utf-8-sig\"\n)\n\nprint(\"ผลตรวจแยกคลาสและแหล่งข้อมูล\")\ndisplay(pd.crosstab(\n    [result_df[\"class\"], result_df[\"source\"]],\n    result_df[\"status\"]\n))\n\nprint(\"สรุปภาพที่มีโอกาสนำไปเพิ่ม — ยังต้องตรวจภาพก่อน\")\ndisplay(pd.DataFrame([\n    {\n        \"class\": c,\n        \"ปัจจุบัน\": base_counts[c],\n        \"ขาดถึง 2000\": needed,\n        \"ภาพรอตรวจ\": int((candidates[\"class\"] == c).sum()),\n        \"เลือกเพิ่มได้สูงสุดถึงเป้าหมาย\": min(\n            needed, int((candidates[\"class\"] == c).sum())\n        ),\n    }\n    for c, needed in needs.items()\n]))\n\nprint(\"ภาพใหม่อ่านไม่สำเร็จ:\", len(read_errors))\nprint(\"บันทึกรายงาน:\", REPORT_DIR)\nprint(\"ยังไม่มีการรวม ลบ หรือแก้ไข ZIP\")"
+     ],
+     "lines": 175
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "c-kFFM-ehKZV",
+     "index": 4,
+     "kind": "text",
+     "text": "ผลตรวจแยกคลาสและแหล่งข้อมูล"
+    },
+    {
+     "cell": "c-kFFM-ehKZV",
+     "index": 5,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "status",
+       "พิกเซลเหมือนกัน",
+       "ภาพคล้าย ต้องตรวจ",
+       "ยังไม่พบภาพซ้ำตามเกณฑ์",
+       "ไฟล์ซ้ำ"
+      ],
+      [
+       "class",
+       "source",
+       "",
+       "",
+       "",
+       ""
+      ]
+     ],
+     "rows": [
+      [
+       "demodicosis",
+       "Folder",
+       "0",
+       "71",
+       "791",
+       "0"
+      ],
+      [
+       "dermatitis",
+       "COCO",
+       "1",
+       "254",
+       "231",
+       "46"
+      ],
+      [
+       "dermatitis",
+       "Folder",
+       "0",
+       "124",
+       "661",
+       "0"
+      ],
+      [
+       "hypersensitivity",
+       "Folder",
+       "0",
+       "32",
+       "239",
+       "13"
+      ]
+     ],
+     "plain": "status                   พิกเซลเหมือนกัน  ภาพคล้าย ต้องตรวจ  \\\nclass            source                                       \ndemodicosis      Folder                0                 71   \ndermatitis       COCO                  1                254   \n                 Folder                0                124   \nhypersensitivity Folder                0                 32   \n\nstatus                   ยังไม่พบภาพซ้ำตามเกณฑ์  ไฟล์ซ้ำ  \nclass            source                                   \ndemodicosis      Folder                     791        0  \ndermatitis       COCO                       231       46  \n                 Folder                     661        0  \nhypersensitivity Folder                     239       13  "
+    },
+    {
+     "cell": "c-kFFM-ehKZV",
+     "index": 6,
+     "kind": "text",
+     "text": "สรุปภาพที่มีโอกาสนำไปเพิ่ม — ยังต้องตรวจภาพก่อน"
+    },
+    {
+     "cell": "c-kFFM-ehKZV",
+     "index": 7,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "class",
+       "ปัจจุบัน",
+       "ขาดถึง 2000",
+       "ภาพรอตรวจ",
+       "เลือกเพิ่มได้สูงสุดถึงเป้าหมาย"
+      ]
+     ],
+     "rows": [
+      [
+       "0",
+       "bacterial_dermatosis",
+       "1446",
+       "554",
+       "0",
+       "0"
+      ],
+      [
+       "1",
+       "demodicosis",
+       "1475",
+       "525",
+       "791",
+       "525"
+      ],
+      [
+       "2",
+       "dermatitis",
+       "1227",
+       "773",
+       "892",
+       "773"
+      ],
+      [
+       "3",
+       "hypersensitivity",
+       "1738",
+       "262",
+       "239",
+       "239"
+      ]
+     ],
+     "plain": "                  class  ปัจจุบัน  ขาดถึง 2000  ภาพรอตรวจ  \\\n0  bacterial_dermatosis      1446          554          0   \n1           demodicosis      1475          525        791   \n2            dermatitis      1227          773        892   \n3      hypersensitivity      1738          262        239   \n\n   เลือกเพิ่มได้สูงสุดถึงเป้าหมาย  \n0                               0  \n1                             525  \n2                             773  \n3                             239  "
+    },
+    {
+     "cell": "c-kFFM-ehKZV",
+     "index": 8,
+     "kind": "text",
+     "text": "ภาพใหม่อ่านไม่สำเร็จ: 0\nบันทึกรายงาน: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/check_additions_20261124_214540_7d8c7c\nยังไม่มีการรวม ลบ หรือแก้ไข ZIP"
+    }
+   ],
+   "skipped": [
+    {
+     "cell": "c-kFFM-ehKZV",
+     "index": 0,
+     "why": "Progress bar / Widget"
+    },
+    {
+     "cell": "c-kFFM-ehKZV",
+     "index": 1,
+     "why": "Progress bar / Widget"
+    },
+    {
+     "cell": "c-kFFM-ehKZV",
+     "index": 2,
+     "why": "Progress bar / Widget"
+    },
+    {
+     "cell": "c-kFFM-ehKZV",
+     "index": 3,
+     "why": "Progress bar / Widget"
+    }
+   ],
+   "withheld": []
+  },
+  "b4": {
+   "heading": "เซลล์ 4 — เปิดดูคู่ภาพคล้าย",
+   "deps": [
+    [
+     "b3",
+     "ใช้ result_df"
+    ]
+   ],
+   "notes": [
+    "เจ้าของโครงการยืนยันสิทธิ์เผยแพร่ภาพคู่จากแหล่งใหม่ทั้งหมด (27 พ.ย. 2026)",
+    "แสดงเพียง 10 คู่แรก (START = 0, SHOW = 10)"
+   ],
+   "cells": [
+    {
+     "id": "2sGbSaAzhZPv",
+     "position": 17,
+     "codeIndex": 10,
+     "execution": null,
+     "code": "import matplotlib.pyplot as plt\n\nSTART = 0   # ดูหน้าถัดไปเปลี่ยนเป็น 10, 20, ...\nSHOW = 10\n\ndef load_preview(archive, path):\n    with zipfile.ZipFile(archive) as z:\n        with Image.open(io.BytesIO(z.read(path))) as original:\n            im = ImageOps.exif_transpose(original).convert(\"RGB\")\n            im.thumbnail((600, 600))\n            return im\n\nreview = result_df[\n    result_df[\"status\"] == \"ภาพคล้าย ต้องตรวจ\"\n].sort_values(\"distance\")\n\nfor _, row in review.iloc[START:START + SHOW].iterrows():\n    fig, axes = plt.subplots(1, 2, figsize=(10, 4))\n\n    axes[0].imshow(load_preview(row[\"archive\"], row[\"path\"]))\n    axes[0].set_title(f\"NEW: {row['class']}\")\n\n    axes[1].imshow(load_preview(\n        row[\"match_archive\"], row[\"match_path\"]\n    ))\n    axes[1].set_title(\n        f\"{row['match_source']}: {row['match_class']}\"\n    )\n\n    for ax in axes:\n        ax.axis(\"off\")\n\n    fig.suptitle(f\"pHash distance: {row['distance']}/64\")\n    plt.tight_layout()\n    plt.show()\n\n    print(\"ใหม่:\", row[\"source\"], row[\"path\"])\n    print(\"เทียบ:\", row[\"match_source\"], row[\"match_path\"])\n    print()\n\nif review.empty:\n    print(\"ไม่พบคู่ภาพคล้ายตามเกณฑ์\")",
+     "sourceSha": "a569c356d08a1b2333b2695c94d475731c53b72c35830e97273fcbfaef9cad94",
+     "masked": false,
+     "parts": [
+      "import matplotlib.pyplot as plt\n\nSTART = 0   # ดูหน้าถัดไปเปลี่ยนเป็น 10, 20, ...\nSHOW = 10\n\ndef load_preview(archive, path):\n    with zipfile.ZipFile(archive) as z:\n        with Image.open(io.BytesIO(z.read(path))) as original:\n            im = ImageOps.exif_transpose(original).convert(\"RGB\")\n            im.thumbnail((600, 600))\n            return im\n\nreview = result_df[\n    result_df[\"status\"] == \"ภาพคล้าย ต้องตรวจ\"\n].sort_values(\"distance\")\n\nfor _, row in review.iloc[START:START + SHOW].iterrows():\n    fig, axes = plt.subplots(1, 2, figsize=(10, 4))\n\n    axes[0].imshow(load_preview(row[\"archive\"], row[\"path\"]))\n    axes[0].set_title(f\"NEW: {row['class']}\")\n\n    axes[1].imshow(load_preview(\n        row[\"match_archive\"], row[\"match_path\"]\n    ))\n    axes[1].set_title(\n        f\"{row['match_source']}: {row['match_class']}\"\n    )\n\n    for ax in axes:\n        ax.axis(\"off\")\n\n    fig.suptitle(f\"pHash distance: {row['distance']}/64\")\n    plt.tight_layout()\n    plt.show()\n\n    print(\"ใหม่:\", row[\"source\"], row[\"path\"])\n    print(\"เทียบ:\", row[\"match_source\"], row[\"match_path\"])\n    print()\n\nif review.empty:\n    print(\"ไม่พบคู่ภาพคล้ายตามเกณฑ์\")"
+     ],
+     "lines": 42
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 0,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/b-round-b/b4__2sGbSaAzhZPv__o0.png",
+     "sha256": "e04afd26625e72853002c13863157516a833b66da7c2e0829be90b21a738d0df",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 1,
+     "kind": "text",
+     "text": "ใหม่: COCO train/1000010577_x4_jpg.rf.3b3a51b35c9ac4538f38599370b240ae.jpg\nเทียบ: COCO train/1000010577_x4_jpg.rf.12fc2e16ba1c4d5e5c3431d449b28003.jpg"
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 2,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/b-round-b/b4__2sGbSaAzhZPv__o2.png",
+     "sha256": "04e5df9e96b499d1b598eeffefdb2320447eb2fa36eee213e83b7c5fc7705db7",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 3,
+     "kind": "text",
+     "text": "ใหม่: COCO train/1000010577_x4_jpg.rf.12fc2e16ba1c4d5e5c3431d449b28003.jpg\nเทียบ: Current dog_skin_dataset/dermatitis/dataset_5__1000010577_x4_jpg.rf.a12045b8cbc790d45bb677bf0b187bd2.jpg"
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 4,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/b-round-b/b4__2sGbSaAzhZPv__o4.png",
+     "sha256": "ca9f6e93f73f9a6f0e7e08051d3b3a72bb2af27bc9de8945645e18dbf72a1e39",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 5,
+     "kind": "text",
+     "text": "ใหม่: COCO test/1000010628_x4_jpg.rf.6ff8898f19eb2c87c20694445162032c.jpg\nเทียบ: Current dog_skin_dataset/dermatitis/dataset_1__1000010628_x4_jpg.rf.7e1c28a5bf4a0072bdc1038bcc117f2b.jpg"
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 6,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/b-round-b/b4__2sGbSaAzhZPv__o6.png",
+     "sha256": "951f06a9729717b903ef29d6618b226c81382250cec4834c78d5fa364c15637f",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 7,
+     "kind": "text",
+     "text": "ใหม่: COCO test/1000010614_x4_jpg.rf.d967b81e012d4248133139d945e0e93f.jpg\nเทียบ: Current dog_skin_dataset/dermatitis/dataset_5__1000010614_x4_jpg.rf.8ee4c01ebd6fc1f9dc8113ea9041dd6e.jpg"
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 8,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/b-round-b/b4__2sGbSaAzhZPv__o8.png",
+     "sha256": "16879f2ddf2548d68823208309f29f7235e8cd64bfd876fe8942e676a15dc5ce",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 9,
+     "kind": "text",
+     "text": "ใหม่: COCO test/1000010610_x4_jpg.rf.c0927d9b9ee393d5e114184c2f056809.jpg\nเทียบ: Current dog_skin_dataset/dermatitis/dataset_5__1000010610_x4_jpg.rf.cc67a4b70b31537ad8e8c7ba2c79559e.jpg"
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 10,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/b-round-b/b4__2sGbSaAzhZPv__o10.png",
+     "sha256": "9010060cc130ee5609de7ccca906b6810a2e6a9d972233d1e081f36f46dd8f2f",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 11,
+     "kind": "text",
+     "text": "ใหม่: COCO test/1000010597_x4_jpg.rf.1dbe6785413bfcb217a17760b8d72339.jpg\nเทียบ: Current dog_skin_dataset/dermatitis/dataset_1__1000010597_x4_jpg.rf.e9ccc64314fe4b9fcb186f4d04167b9a.jpg"
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 12,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/b-round-b/b4__2sGbSaAzhZPv__o12.png",
+     "sha256": "be5f94c5e56a5f25b5312dcde4e3244d11fbab9951d8afe41f1063b8a1553689",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 13,
+     "kind": "text",
+     "text": "ใหม่: COCO test/1000010586_x4_jpg.rf.c8e5d9e859b1ff87289a6e6d64913b2f.jpg\nเทียบ: Current dog_skin_dataset/dermatitis/dataset_5__1000010586_x4_jpg.rf.04f2605272560bf1e8c1ff096a5aaa32.jpg"
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 14,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/b-round-b/b4__2sGbSaAzhZPv__o14.png",
+     "sha256": "ab1194937a0d3ff76fea8606591133e7d8956586bf2fccfcf834a8b9d908425a",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 15,
+     "kind": "text",
+     "text": "ใหม่: COCO test/1000010558_x4_jpg.rf.dba9ddaa3c5e80c01a667bab3bb9ab14.jpg\nเทียบ: Current dog_skin_dataset/dermatitis/vetderm_20261124_213348_248405_0083_Dermatitis_0025.jpg"
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 16,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/b-round-b/b4__2sGbSaAzhZPv__o16.png",
+     "sha256": "c14df97fa519315931ca2114b35b8d1a755a48ec56cdbf565ec34f51c380a8ef",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 17,
+     "kind": "text",
+     "text": "ใหม่: COCO test/1000010551_x16_jpg.rf.91988a709932b13e0f6fc796a0f912e2.jpg\nเทียบ: Current dog_skin_dataset/dermatitis/dataset_1__1000010551_x16_jpg.rf.89ef7b831104d9376dd41b6005ca37e9.jpg"
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 18,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/b-round-b/b4__2sGbSaAzhZPv__o18.png",
+     "sha256": "0096a63d96a4946ec5a8634e097fcc4471f46507c0ff66dd160a6cbcb3e2044d",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "2sGbSaAzhZPv",
+     "index": 19,
+     "kind": "text",
+     "text": "ใหม่: COCO test/1000010549_x16_jpg.rf.2f5ba8bd111748161416c8430fe9deb8.jpg\nเทียบ: Current dog_skin_dataset/dermatitis/dataset_1__1000010549_x16_jpg.rf.c54f966f1f37e476e44c2ccbbe53270c.jpg"
+    }
+   ],
+   "skipped": [],
+   "withheld": []
+  },
+  "b5": {
+   "heading": "(ไม่มีหัวข้อ) สรุปจำนวนภาพที่จะเพิ่มตามรอบ B",
+   "deps": [
+    [
+     "b3",
+     "ใช้ result_df"
+    ]
+   ],
+   "notes": [
+    "ตัวเลขนี้ (791 / 892 / 239) เป็นของรอบ B ไม่ใช่จำนวนที่เพิ่มจริง จำนวนที่เพิ่มจริงอยู่ที่ C5"
+   ],
+   "cells": [
+    {
+     "id": "G5KdRB2-jhy2",
+     "position": 19,
+     "codeIndex": 11,
+     "execution": null,
+     "code": "selected_df = result_df[\n    result_df[\"status\"] == \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n].copy()\n\ndisplay(\n    selected_df.groupby(\"class\")\n    .size()\n    .reset_index(name=\"จำนวนภาพที่จะเพิ่ม\")\n)",
+     "sourceSha": "17927aea7511b204e78f7689e075d2b8a65ebe01160d1c9ced01b4ac9aa423cd",
+     "masked": false,
+     "parts": [
+      "selected_df = result_df[\n    result_df[\"status\"] == \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n].copy()\n\ndisplay(\n    selected_df.groupby(\"class\")\n    .size()\n    .reset_index(name=\"จำนวนภาพที่จะเพิ่ม\")\n)"
+     ],
+     "lines": 9
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "G5KdRB2-jhy2",
+     "index": 0,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "class",
+       "จำนวนภาพที่จะเพิ่ม"
+      ]
+     ],
+     "rows": [
+      [
+       "0",
+       "demodicosis",
+       "791"
+      ],
+      [
+       "1",
+       "dermatitis",
+       "892"
+      ],
+      [
+       "2",
+       "hypersensitivity",
+       "239"
+      ]
+     ],
+     "plain": "              class  จำนวนภาพที่จะเพิ่ม\n0       demodicosis                 791\n1        dermatitis                 892\n2  hypersensitivity                 239"
+    }
+   ],
+   "skipped": [],
+   "withheld": []
+  },
+  "c1": {
+   "heading": "เซลล์ 1 — เชื่อม Drive และตั้งพาธ",
+   "deps": [],
+   "notes": [],
+   "cells": [
+    {
+     "id": "tm6OBVMfkc9J",
+     "position": 21,
+     "codeIndex": 12,
+     "execution": null,
+     "code": "!pip -q install ImageHash Pillow tqdm\n\nfrom google.colab import drive\nfrom pathlib import Path, PurePosixPath\nfrom collections import Counter, defaultdict\nfrom datetime import datetime\nfrom uuid import uuid4\n\nimport io\nimport json\nimport re\nimport posixpath\nimport zipfile\nimport hashlib\n\nimport pandas as pd\nimport imagehash\nfrom PIL import Image, ImageOps\nfrom tqdm.auto import tqdm\nfrom IPython.display import display\n\ndrive.mount(\"/content/drive\")\n\nPROJECT_DIR = Path(\n    \"/content/drive/MyDrive/dog_project/ICEDOG11 25 2026\"\n)\n\nBASE_ZIP = PROJECT_DIR / \"dog_skin_dataset_NewAdd.zip\"\n\nNEW_ZIPS = {\n    \"COCO\": PROJECT_DIR / \"Skin Disease of Dog.v1i.coco.zip\",\n    \"Folder\": PROJECT_DIR / \"Dogs skin disease.v1i.folder.zip\",\n}\n\nTARGET = 2000\n\nPHASH_THRESHOLD = 5\nDHASH_THRESHOLD = 10\n\nfor path in [BASE_ZIP, *NEW_ZIPS.values()]:\n    print(\"✅\" if path.is_file() else \"❌\", path)\n    if not path.is_file():\n        raise FileNotFoundError(\n            f\"แก้ชื่อไฟล์หรือพาธให้ตรงก่อน: {path}\"\n        )\n\nRUN_ID = (\n    datetime.now().strftime(\"%Y%m%d_%H%M%S\")\n    + \"_\" + uuid4().hex[:6]\n)\n\nREPORT_DIR = PROJECT_DIR / f\"check_phash5_dhash10_{RUN_ID}\"\nREPORT_DIR.mkdir(parents=True, exist_ok=False)\n\nprint(\"\\nโฟลเดอร์รายงาน:\", REPORT_DIR)",
+     "sourceSha": "1a226b9a7370f516eb7c74fd39e67edadc889a4acd4f32e188e063bd225143a3",
+     "masked": false,
+     "parts": [
+      "!pip -q install ImageHash Pillow tqdm\n\nfrom google.colab import drive\nfrom pathlib import Path, PurePosixPath\nfrom collections import Counter, defaultdict\nfrom datetime import datetime\nfrom uuid import uuid4\n\nimport io\nimport json\nimport re\nimport posixpath\nimport zipfile\nimport hashlib\n\nimport pandas as pd\nimport imagehash\nfrom PIL import Image, ImageOps\nfrom tqdm.auto import tqdm\nfrom IPython.display import display\n\ndrive.mount(\"/content/drive\")\n\nPROJECT_DIR = Path(\n    \"/content/drive/MyDrive/dog_project/ICEDOG11 25 2026\"\n)\n\nBASE_ZIP = PROJECT_DIR / \"dog_skin_dataset_NewAdd.zip\"\n\nNEW_ZIPS = {\n    \"COCO\": PROJECT_DIR / \"Skin Disease of Dog.v1i.coco.zip\",\n    \"Folder\": PROJECT_DIR / \"Dogs skin disease.v1i.folder.zip\",\n}\n\nTARGET = 2000\n\nPHASH_THRESHOLD = 5\nDHASH_THRESHOLD = 10\n\nfor path in [BASE_ZIP, *NEW_ZIPS.values()]:\n    print(\"✅\" if path.is_file() else \"❌\", path)\n    if not path.is_file():\n        raise FileNotFoundError(\n            f\"แก้ชื่อไฟล์หรือพาธให้ตรงก่อน: {path}\"\n        )\n\nRUN_ID = (\n    datetime.now().strftime(\"%Y%m%d_%H%M%S\")\n    + \"_\" + uuid4().hex[:6]\n)\n\nREPORT_DIR = PROJECT_DIR / f\"check_phash5_dhash10_{RUN_ID}\"\nREPORT_DIR.mkdir(parents=True, exist_ok=False)\n\nprint(\"\\nโฟลเดอร์รายงาน:\", REPORT_DIR)"
+     ],
+     "lines": 55
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "tm6OBVMfkc9J",
+     "index": 0,
+     "kind": "text",
+     "text": "Drive already mounted at /content/drive; to attempt to forcibly remount, call drive.mount(\"/content/drive\", force_remount=True).\n✅ /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/dog_skin_dataset_NewAdd.zip\n✅ /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/Skin Disease of Dog.v1i.coco.zip\n✅ /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/Dogs skin disease.v1i.folder.zip\n\nโฟลเดอร์รายงาน: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/check_phash5_dhash10_20261124_215911_4d3e7e"
+    }
+   ],
+   "skipped": [],
+   "withheld": []
+  },
+  "c2": {
+   "heading": "เซลล์ 2 — อ่านคลาสและเลือกคลาสที่ยังไม่ถึง 2,000",
+   "deps": [
+    [
+     "c1",
+     "ใช้ BASE_ZIP, NEW_ZIPS, TARGET, REPORT_DIR"
+    ]
+   ],
+   "notes": [],
+   "cells": [
+    {
+     "id": "16XnF6GykklL",
+     "position": 23,
+     "codeIndex": 13,
+     "execution": null,
+     "code": "EXTS = {\n    \".jpg\", \".jpeg\", \".png\", \".webp\",\n    \".bmp\", \".tif\", \".tiff\"\n}\n\n# จับคู่เฉพาะชื่อที่กำหนด\n# ไม่รวม Ringworm หรือคลาสแพ้อื่น ๆ เข้าคลาสเดิมเอง\nALIASES = {\n    \"bacterial_dermatosis\": \"bacterial_dermatosis\",\n    \"bacterial_dermatoses\": \"bacterial_dermatosis\",\n    \"demodicosis\": \"demodicosis\",\n    \"dermatitis\": \"dermatitis\",\n    \"fungal_infection\": \"fungal_infection\",\n    \"fungal_infections\": \"fungal_infection\",\n    \"healthy\": \"healthy\",\n    \"hypersensitivity\": \"hypersensitivity\",\n}\n\ndef normalize(value):\n    return re.sub(\n        r\"[\\s-]+\", \"_\", str(value).strip().lower()\n    )\n\ndef infer_class(path):\n    p = PurePosixPath(path)\n\n    labels = {\n        ALIASES[normalize(part)]\n        for part in p.parts[:-1]\n        if normalize(part) in ALIASES\n    }\n\n    if len(labels) == 1:\n        return next(iter(labels))\n\n    if len(labels) > 1:\n        return None\n\n    stem = normalize(p.stem)\n\n    for alias in sorted(ALIASES, key=len, reverse=True):\n        if stem == alias or stem.startswith(alias + \"_\"):\n            return ALIASES[alias]\n\n    return None\n\ndef read_inventory(zip_path, source, coco=False):\n    rows = []\n\n    with zipfile.ZipFile(zip_path) as z:\n        all_names = z.namelist()\n\n        if len(all_names) != len(set(all_names)):\n            raise ValueError(\n                f\"พบชื่อสมาชิกซ้ำภายใน ZIP: {zip_path.name}\"\n            )\n\n        images = [\n            name for name in all_names\n            if not name.endswith(\"/\")\n            and PurePosixPath(name).suffix.lower() in EXTS\n            and \"__MACOSX\" not in PurePosixPath(name).parts\n            and not PurePosixPath(name).name.startswith(\".\")\n        ]\n\n        image_set = set(images)\n        annotation_labels = defaultdict(list)\n\n        if coco:\n            basename_map = defaultdict(list)\n\n            for name in images:\n                basename_map[\n                    PurePosixPath(name).name\n                ].append(name)\n\n            found_coco = False\n\n            for annotation_path in all_names:\n                if not annotation_path.lower().endswith(\".json\"):\n                    continue\n\n                try:\n                    data = json.loads(z.read(annotation_path))\n                except (ValueError, UnicodeDecodeError):\n                    continue\n\n                required = {\"images\", \"annotations\", \"categories\"}\n\n                if (\n                    not isinstance(data, dict)\n                    or not required.issubset(data)\n                ):\n                    continue\n\n                found_coco = True\n\n                categories = {\n                    category[\"id\"]: category[\"name\"]\n                    for category in data[\"categories\"]\n                }\n\n                labels_by_image = defaultdict(set)\n\n                for annotation in data[\"annotations\"]:\n                    labels_by_image[\n                        annotation[\"image_id\"]\n                    ].add(annotation[\"category_id\"])\n\n                for image in data[\"images\"]:\n                    filename = str(\n                        image[\"file_name\"]\n                    ).replace(\"\\\\\", \"/\")\n\n                    possible_paths = {\n                        posixpath.normpath(filename),\n                        posixpath.normpath(posixpath.join(\n                            posixpath.dirname(annotation_path),\n                            filename\n                        )),\n                    }\n\n                    matches = possible_paths & image_set\n\n                    if not matches:\n                        matches = set(\n                            basename_map[\n                                PurePosixPath(filename).name\n                            ]\n                        )\n\n                    if len(matches) != 1:\n                        raise ValueError(\n                            \"จับคู่ COCO กับภาพไม่ได้ชัดเจน: \"\n                            + filename\n                        )\n\n                    matched_path = next(iter(matches))\n                    category_ids = labels_by_image.get(\n                        image[\"id\"], set()\n                    )\n\n                    label = None\n\n                    # หลายกล่องโรคเดียวกันได้\n                    # แต่หลายประเภทโรคหรือไม่มี annotation ให้ตรวจเอง\n                    if len(category_ids) == 1:\n                        category_id = next(iter(category_ids))\n                        raw_label = categories.get(category_id, \"\")\n                        label = ALIASES.get(normalize(raw_label))\n\n                    annotation_labels[matched_path].append(label)\n\n            if not found_coco:\n                raise ValueError(\n                    f\"ไม่พบ COCO annotations: {zip_path.name}\"\n                )\n\n        for name in images:\n            if coco:\n                labels = set(annotation_labels.get(name, []))\n                label = (\n                    next(iter(labels))\n                    if len(labels) == 1 and None not in labels\n                    else None\n                )\n            else:\n                label = infer_class(name)\n\n            rows.append({\n                \"source\": source,\n                \"archive\": str(zip_path),\n                \"path\": name,\n                \"class\": label,\n            })\n\n    return rows\n\n\nbase_inventory = read_inventory(BASE_ZIP, \"Current\")\n\nif not base_inventory:\n    raise ValueError(\"ไม่พบภาพใน ZIP ปัจจุบัน\")\n\nunknown_base = [\n    row for row in base_inventory\n    if row[\"class\"] is None\n]\n\nif unknown_base:\n    display(pd.DataFrame(unknown_base).head(20))\n    raise ValueError(\n        \"ชุดปัจจุบันมีภาพที่ยังระบุคลาสไม่ได้ \"\n        \"ต้องตรวจพาธก่อนเพื่อให้นับจำนวนถูกต้อง\"\n    )\n\nnew_inventory = []\n\nfor source, path in NEW_ZIPS.items():\n    new_inventory.extend(read_inventory(\n        path,\n        source,\n        coco=(source == \"COCO\")\n    ))\n\ninventory_df = pd.DataFrame(\n    base_inventory + new_inventory\n)\n\ninventory_df.to_csv(\n    REPORT_DIR / \"inventory.csv\",\n    index=False,\n    encoding=\"utf-8-sig\"\n)\n\nprint(\"จำนวนภาพตามป้ายกำกับ ก่อนตรวจซ้ำ\")\ndisplay(pd.crosstab(\n    inventory_df[\"class\"].fillna(\"ไม่ตรงคลาส / ต้องตรวจ\"),\n    inventory_df[\"source\"]\n))\n\nbase_counts = Counter(\n    row[\"class\"] for row in base_inventory\n)\n\nneeds = {\n    class_name: TARGET - base_counts[class_name]\n    for class_name in sorted(set(ALIASES.values()))\n    if base_counts[class_name] < TARGET\n}\n\neligible_inventory = [\n    row for row in new_inventory\n    if row[\"class\"] in needs\n]\n\nprint(\"\\nคลาสที่จะตรวจเพื่อเพิ่มข้อมูล\")\ndisplay(pd.DataFrame([\n    {\n        \"class\": class_name,\n        \"ปัจจุบัน\": base_counts[class_name],\n        \"ขาดถึง 2000\": needed,\n    }\n    for class_name, needed in needs.items()\n]))\n\nprint(\n    \"ภาพใหม่ที่ตรงคลาสเป้าหมาย:\",\n    len(eligible_inventory)\n)\n\nif not eligible_inventory:\n    raise ValueError(\n        \"ไม่มีภาพใหม่ตรงกับคลาสที่ยังไม่ถึง 2,000\"\n    )",
+     "sourceSha": "7edbf72f730b30785c01a7f77e49783e7d3dff2c963a70e4ded6fd4612a79447",
+     "masked": false,
+     "parts": [
+      "EXTS = {\n    \".jpg\", \".jpeg\", \".png\", \".webp\",\n    \".bmp\", \".tif\", \".tiff\"\n}\n\n# จับคู่เฉพาะชื่อที่กำหนด\n# ไม่รวม Ringworm หรือคลาสแพ้อื่น ๆ เข้าคลาสเดิมเอง\nALIASES = {\n    \"bacterial_dermatosis\": \"bacterial_dermatosis\",\n    \"bacterial_dermatoses\": \"bacterial_dermatosis\",\n    \"demodicosis\": \"demodicosis\",\n    \"dermatitis\": \"dermatitis\",\n    \"fungal_infection\": \"fungal_infection\",\n    \"fungal_infections\": \"fungal_infection\",\n    \"healthy\": \"healthy\",\n    \"hypersensitivity\": \"hypersensitivity\",\n}\n\ndef normalize(value):\n    return re.sub(\n        r\"[\\s-]+\", \"_\", str(value).strip().lower()\n    )\n\ndef infer_class(path):\n    p = PurePosixPath(path)\n\n    labels = {\n        ALIASES[normalize(part)]\n        for part in p.parts[:-1]\n        if normalize(part) in ALIASES\n    }\n\n    if len(labels) == 1:\n        return next(iter(labels))\n\n    if len(labels) > 1:\n        return None\n\n    stem = normalize(p.stem)\n\n    for alias in sorted(ALIASES, key=len, reverse=True):\n        if stem == alias or stem.startswith(alias + \"_\"):\n            return ALIASES[alias]\n\n    return None\n\ndef read_inventory(zip_path, source, coco=False):\n    rows = []\n\n    with zipfile.ZipFile(zip_path) as z:\n        all_names = z.namelist()\n\n        if len(all_names) != len(set(all_names)):\n            raise ValueError(\n                f\"พบชื่อสมาชิกซ้ำภายใน ZIP: {zip_path.name}\"\n            )\n\n        images = [\n            name for name in all_names\n            if not name.endswith(\"/\")\n            and PurePosixPath(name).suffix.lower() in EXTS\n            and \"__MACOSX\" not in PurePosixPath(name).parts\n            and not PurePosixPath(name).name.startswith(\".\")\n        ]\n\n        image_set = set(images)\n        annotation_labels = defaultdict(list)\n\n        if coco:\n            basename_map = defaultdict(list)\n\n            for name in images:\n                basename_map[\n                    PurePosixPath(name).name\n                ].append(name)\n\n            found_coco = False\n\n            for annotation_path in all_names:\n                if not annotation_path.lower().endswith(\".json\"):\n                    continue\n\n                try:\n                    data = json.loads(z.read(annotation_path))\n                except (ValueError, UnicodeDecodeError):\n                    continue\n\n                required = {\"images\", \"annotations\", \"categories\"}\n\n                if (\n                    not isinstance(data, dict)\n                    or not required.issubset(data)\n                ):\n                    continue\n\n                found_coco = True\n\n                categories = {\n                    category[\"id\"]: category[\"name\"]\n                    for category in data[\"categories\"]\n                }\n\n                labels_by_image = defaultdict(set)\n\n                for annotation in data[\"annotations\"]:\n                    labels_by_image[\n                        annotation[\"image_id\"]\n                    ].add(annotation[\"category_id\"])\n\n                for image in data[\"images\"]:\n                    filename = str(\n                        image[\"file_name\"]\n                    ).replace(\"\\\\\", \"/\")\n\n                    possible_paths = {\n                        posixpath.normpath(filename),\n                        posixpath.normpath(posixpath.join(\n                            posixpath.dirname(annotation_path),\n                            filename\n                        )),\n                    }\n\n                    matches = possible_paths & image_set\n\n                    if not matches:\n                        matches = set(\n                            basename_map[\n                                PurePosixPath(filename).name\n                            ]\n                        )\n\n                    if len(matches) != 1:\n                        raise ValueError(\n                            \"จับคู่ COCO กับภาพไม่ได้ชัดเจน: \"\n                            + filename\n                        )\n\n                    matched_path = next(iter(matches))\n                    category_ids = labels_by_image.get(\n                        image[\"id\"], set()\n                    )\n\n                    label = None\n\n                    # หลายกล่องโรคเดียวกันได้\n                    # แต่หลายประเภทโรคหรือไม่มี annotation ให้ตรวจเอง\n                    if len(category_ids) == 1:\n                        category_id = next(iter(category_ids))\n                        raw_label = categories.get(category_id, \"\")\n                        label = ALIASES.get(normalize(raw_label))\n\n                    annotation_labels[matched_path].append(label)\n\n            if not found_coco:\n                raise ValueError(\n                    f\"ไม่พบ COCO annotations: {zip_path.name}\"\n                )\n\n        for name in images:\n            if coco:\n                labels = set(annotation_labels.get(name, []))\n                label = (\n                    next(iter(labels))\n                    if len(labels) == 1 and None not in labels\n                    else None\n                )\n            else:\n                label = infer_class(name)\n\n            rows.append({\n                \"source\": source,\n                \"archive\": str(zip_path),\n                \"path\": name,\n                \"class\": label,\n            })\n\n    return rows\n\n\nbase_inventory = read_inventory(BASE_ZIP, \"Current\")\n\nif not base_inventory:\n    raise ValueError(\"ไม่พบภาพใน ZIP ปัจจุบัน\")\n\nunknown_base = [\n    row for row in base_inventory\n    if row[\"class\"] is None\n]\n\nif unknown_base:\n    display(pd.DataFrame(unknown_base).head(20))\n    raise ValueError(\n        \"ชุดปัจจุบันมีภาพที่ยังระบุคลาสไม่ได้ \"\n        \"ต้องตรวจพาธก่อนเพื่อให้นับจำนวนถูกต้อง\"\n    )\n\nnew_inventory = []\n\nfor source, path in NEW_ZIPS.items():\n    new_inventory.extend(read_inventory(\n        path,\n        source,\n        coco=(source == \"COCO\")\n    ))\n\ninventory_df = pd.DataFrame(\n    base_inventory + new_inventory\n)\n\ninventory_df.to_csv(\n    REPORT_DIR / \"inventory.csv\",\n    index=False,\n    encoding=\"utf-8-sig\"\n)\n\nprint(\"จำนวนภาพตามป้ายกำกับ ก่อนตรวจซ้ำ\")\ndisplay(pd.crosstab(\n    inventory_df[\"class\"].fillna(\"ไม่ตรงคลาส / ต้องตรวจ\"),\n    inventory_df[\"source\"]\n))\n\nbase_counts = Counter(\n    row[\"class\"] for row in base_inventory\n)\n\nneeds = {\n    class_name: TARGET - base_counts[class_name]\n    for class_name in sorted(set(ALIASES.values()))\n    if base_counts[class_name] < TARGET\n}\n\neligible_inventory = [\n    row for row in new_inventory\n    if row[\"class\"] in needs\n]\n\nprint(\"\\nคลาสที่จะตรวจเพื่อเพิ่มข้อมูล\")\ndisplay(pd.DataFrame([\n    {\n        \"class\": class_name,\n        \"ปัจจุบัน\": base_counts[class_name],\n        \"ขาดถึง 2000\": needed,\n    }\n    for class_name, needed in needs.items()\n]))\n\nprint(\n    \"ภาพใหม่ที่ตรงคลาสเป้าหมาย:\",\n    len(eligible_inventory)\n)\n\nif not eligible_inventory:\n    raise ValueError(\n        \"ไม่มีภาพใหม่ตรงกับคลาสที่ยังไม่ถึง 2,000\"\n    )"
+     ],
+     "lines": 255
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "16XnF6GykklL",
+     "index": 0,
+     "kind": "text",
+     "text": "จำนวนภาพตามป้ายกำกับ ก่อนตรวจซ้ำ"
+    },
+    {
+     "cell": "16XnF6GykklL",
+     "index": 1,
+     "kind": "table",
+     "head": [
+      [
+       "source",
+       "COCO",
+       "Current",
+       "Folder"
+      ],
+      [
+       "class",
+       "",
+       "",
+       ""
+      ]
+     ],
+     "rows": [
+      [
+       "bacterial_dermatosis",
+       "0",
+       "1446",
+       "0"
+      ],
+      [
+       "demodicosis",
+       "0",
+       "1475",
+       "862"
+      ],
+      [
+       "dermatitis",
+       "532",
+       "1227",
+       "785"
+      ],
+      [
+       "fungal_infection",
+       "0",
+       "4647",
+       "484"
+      ],
+      [
+       "healthy",
+       "0",
+       "3037",
+       "700"
+      ],
+      [
+       "hypersensitivity",
+       "0",
+       "1738",
+       "284"
+      ],
+      [
+       "ไม่ตรงคลาส / ต้องตรวจ",
+       "1929",
+       "0",
+       "1118"
+      ]
+     ],
+     "plain": "source                 COCO  Current  Folder\nclass                                       \nbacterial_dermatosis      0     1446       0\ndemodicosis               0     1475     862\ndermatitis              532     1227     785\nfungal_infection          0     4647     484\nhealthy                   0     3037     700\nhypersensitivity          0     1738     284\nไม่ตรงคลาส / ต้องตรวจ  1929        0    1118"
+    },
+    {
+     "cell": "16XnF6GykklL",
+     "index": 2,
+     "kind": "text",
+     "text": "\nคลาสที่จะตรวจเพื่อเพิ่มข้อมูล"
+    },
+    {
+     "cell": "16XnF6GykklL",
+     "index": 3,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "class",
+       "ปัจจุบัน",
+       "ขาดถึง 2000"
+      ]
+     ],
+     "rows": [
+      [
+       "0",
+       "bacterial_dermatosis",
+       "1446",
+       "554"
+      ],
+      [
+       "1",
+       "demodicosis",
+       "1475",
+       "525"
+      ],
+      [
+       "2",
+       "dermatitis",
+       "1227",
+       "773"
+      ],
+      [
+       "3",
+       "hypersensitivity",
+       "1738",
+       "262"
+      ]
+     ],
+     "plain": "                  class  ปัจจุบัน  ขาดถึง 2000\n0  bacterial_dermatosis      1446          554\n1           demodicosis      1475          525\n2            dermatitis      1227          773\n3      hypersensitivity      1738          262"
+    },
+    {
+     "cell": "16XnF6GykklL",
+     "index": 4,
+     "kind": "text",
+     "text": "ภาพใหม่ที่ตรงคลาสเป้าหมาย: 2463"
+    }
+   ],
+   "skipped": [],
+   "withheld": []
+  },
+  "c3": {
+   "heading": "เซลล์ 3 — ตรวจซ้ำด้วย pHash และ dHash (+ Cell แสดงผลซ้ำ)",
+   "deps": [
+    [
+     "c2",
+     "ใช้ base_inventory, eligible_inventory, needs, base_counts"
+    ],
+    [
+     "c1",
+     "ใช้ PHASH_THRESHOLD, DHASH_THRESHOLD"
+    ]
+   ],
+   "notes": [
+    "Cell ที่สองเป็น Cell แสดงผลซ้ำจากตัวแปรเดิม ไม่ได้ตรวจภาพใหม่ ตารางจึงเหมือน Cell แรก"
+   ],
+   "cells": [
+    {
+     "id": "6Z3h0aJIkr7I",
+     "position": 25,
+     "codeIndex": 14,
+     "execution": null,
+     "code": "read_errors = []\n\ndef fingerprint(rows):\n    records = []\n    groups = defaultdict(list)\n\n    for row in rows:\n        groups[row[\"archive\"]].append(row)\n\n    for archive, items in groups.items():\n        with zipfile.ZipFile(archive) as z:\n            for row in tqdm(\n                items,\n                desc=Path(archive).name\n            ):\n                try:\n                    raw = z.read(row[\"path\"])\n\n                    with Image.open(io.BytesIO(raw)) as original:\n                        im = ImageOps.exif_transpose(\n                            original\n                        ).convert(\"RGB\")\n\n                        mirrored = ImageOps.mirror(im)\n\n                        records.append({\n                            **row,\n\n                            \"file_hash\": hashlib.sha256(\n                                raw\n                            ).hexdigest(),\n\n                            \"pixel_hash\": hashlib.sha256(\n                                f\"{im.size}:RGB:\".encode()\n                                + im.tobytes()\n                            ).hexdigest(),\n\n                            # hash_size=8 = 64 บิต\n                            \"phash\": int(str(\n                                imagehash.phash(im, hash_size=8)\n                            ), 16),\n\n                            \"dhash\": int(str(\n                                imagehash.dhash(im, hash_size=8)\n                            ), 16),\n\n                            \"mirror_phash\": int(str(\n                                imagehash.phash(\n                                    mirrored, hash_size=8\n                                )\n                            ), 16),\n\n                            \"mirror_dhash\": int(str(\n                                imagehash.dhash(\n                                    mirrored, hash_size=8\n                                )\n                            ), 16),\n                        })\n\n                except Exception as exc:\n                    read_errors.append({\n                        **row,\n                        \"error\": str(exc),\n                    })\n\n    return records\n\n\nbase_records = fingerprint(base_inventory)\n\nif read_errors:\n    pd.DataFrame(read_errors).to_csv(\n        REPORT_DIR / \"read_errors.csv\",\n        index=False,\n        encoding=\"utf-8-sig\"\n    )\n    raise ValueError(\n        \"ภาพชุดปัจจุบันอ่านไม่ครบ \"\n        \"หยุดก่อนเพื่อไม่ให้ตรวจซ้ำตกหล่น\"\n    )\n\nnew_records = fingerprint(eligible_inventory)\n\npd.DataFrame(\n    read_errors,\n    columns=[\"source\", \"archive\", \"path\", \"class\", \"error\"]\n).to_csv(\n    REPORT_DIR / \"read_errors.csv\",\n    index=False,\n    encoding=\"utf-8-sig\"\n)\n\nif not new_records:\n    raise ValueError(\"ไม่มีภาพใหม่ที่อ่านสำเร็จ\")\n\n# สร้างดัชนีใหม่ทุกครั้ง\nfile_lookup = {}\npixel_lookup = {}\nreferences = []\n\ndef add_reference(record):\n    file_lookup.setdefault(\n        record[\"file_hash\"], record\n    )\n    pixel_lookup.setdefault(\n        record[\"pixel_hash\"], record\n    )\n    references.append(record)\n\nfor record in base_records:\n    add_reference(record)\n\nresults = []\n\nfor record in tqdm(\n    sorted(\n        new_records,\n        key=lambda row: (row[\"source\"], row[\"path\"])\n    ),\n    desc=\"ตรวจ pHash ≤ 5 และ dHash ≤ 10\"\n):\n    match = file_lookup.get(record[\"file_hash\"])\n    status = \"ไฟล์ซ้ำ\"\n\n    p_distance = 0\n    d_distance = 0\n    orientation = \"ต้นฉบับ\"\n\n    if match is None:\n        match = pixel_lookup.get(record[\"pixel_hash\"])\n        status = \"พิกเซลเหมือนกัน\"\n\n    if match is None:\n        best_pass = None\n        best_near = None\n\n        for reference in references:\n            for mode, pkey, dkey in [\n                (\"ต้นฉบับ\", \"phash\", \"dhash\"),\n                (\n                    \"กลับซ้าย–ขวา\",\n                    \"mirror_phash\",\n                    \"mirror_dhash\"\n                ),\n            ]:\n                pdist = (\n                    record[pkey] ^ reference[\"phash\"]\n                ).bit_count()\n\n                ddist = (\n                    record[dkey] ^ reference[\"dhash\"]\n                ).bit_count()\n\n                # ใช้จัดลำดับคู่ที่ใกล้เกณฑ์ที่สุด\n                rank = (\n                    max(\n                        pdist / PHASH_THRESHOLD,\n                        ddist / DHASH_THRESHOLD\n                    ),\n                    pdist + ddist,\n                )\n\n                candidate = (\n                    rank,\n                    reference,\n                    pdist,\n                    ddist,\n                    mode,\n                )\n\n                if (\n                    best_near is None\n                    or rank < best_near[0]\n                ):\n                    best_near = candidate\n\n                # ต้องผ่านทั้งสองเกณฑ์\n                # ในคู่ภาพเดียวกันและทิศทางเดียวกัน\n                if (\n                    pdist <= PHASH_THRESHOLD\n                    and ddist <= DHASH_THRESHOLD\n                ):\n                    if (\n                        best_pass is None\n                        or rank < best_pass[0]\n                    ):\n                        best_pass = candidate\n\n        chosen = (\n            best_pass\n            if best_pass is not None\n            else best_near\n        )\n\n        (\n            _,\n            match,\n            p_distance,\n            d_distance,\n            orientation,\n        ) = chosen\n\n        status = (\n            \"ภาพคล้าย ต้องตรวจ\"\n            if best_pass is not None\n            else \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n        )\n\n    results.append({\n        \"source\": record[\"source\"],\n        \"archive\": record[\"archive\"],\n        \"path\": record[\"path\"],\n        \"class\": record[\"class\"],\n        \"status\": status,\n\n        \"phash_distance\": p_distance,\n        \"dhash_distance\": d_distance,\n        \"mode\": orientation,\n\n        \"match_source\": match[\"source\"],\n        \"match_archive\": match[\"archive\"],\n        \"match_path\": match[\"path\"],\n        \"match_class\": match[\"class\"],\n\n        \"label_conflict\": (\n            record[\"class\"] != match[\"class\"]\n            if status != \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n            else False\n        ),\n    })\n\n    # ตรวจซ้ำระหว่างภาพใหม่ด้วย รวมทั้งข้าม ZIP\n    # ใส่ทุกภาพเข้าดัชนี แม้ภาพนั้นจะถูกตัดออก\n    add_reference(record)\n\n\nresult_df = pd.DataFrame(results)\n\nselected_df = result_df[\n    result_df[\"status\"] == \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n].copy()\n\nsimilar_df = result_df[\n    result_df[\"status\"] == \"ภาพคล้าย ต้องตรวจ\"\n].copy()\n\nconflict_df = result_df[\n    result_df[\"label_conflict\"]\n].copy()\n\nfor filename, table in [\n    (\"comparison.csv\", result_df),\n    (\"candidates_pending_review.csv\", selected_df),\n    (\"similar_excluded.csv\", similar_df),\n    (\"label_conflicts.csv\", conflict_df),\n]:\n    table.to_csv(\n        REPORT_DIR / filename,\n        index=False,\n        encoding=\"utf-8-sig\"\n    )\n\nprint(\"\\nผลตรวจแยกคลาสและแหล่งข้อมูล\")\ndisplay(pd.crosstab(\n    [result_df[\"class\"], result_df[\"source\"]],\n    result_df[\"status\"]\n))\n\nsummary = []\n\nfor class_name, needed in needs.items():\n    available = int(\n        (selected_df[\"class\"] == class_name).sum()\n    )\n\n    summary.append({\n        \"class\": class_name,\n        \"ปัจจุบัน\": base_counts[class_name],\n        \"ขาดถึง 2000\": needed,\n        \"ภาพรอตรวจหลังตัดซ้ำและคล้าย\": available,\n        \"รวมถ้าผ่านทั้งหมด\": (\n            base_counts[class_name] + available\n        ),\n    })\n\nsummary_df = pd.DataFrame(summary)\n\nsummary_df.to_csv(\n    REPORT_DIR / \"summary.csv\",\n    index=False,\n    encoding=\"utf-8-sig\"\n)\n\nprint(\"\\nสรุป — ยังไม่จำกัดจำนวนเพิ่มที่ 2,000\")\ndisplay(summary_df)\n\nprint(\"ภาพปัจจุบันอ่านสำเร็จ:\", len(base_records))\nprint(\"ภาพใหม่อ่านสำเร็จ:\", len(new_records))\nprint(\"ภาพใหม่อ่านไม่สำเร็จ:\", len(read_errors))\nprint(\"ภาพซ้ำ/คล้ายแต่ป้ายกำกับต่างกัน:\", len(conflict_df))\nprint(\"\\nรายงาน:\", REPORT_DIR)\nprint(\"ยังไม่มีการรวม ZIP หรือลบภาพ\")",
+     "sourceSha": "6a3aa7e995617441865f7697c61553ef5ac7d79cf95469564cf3237bae227b78",
+     "masked": false,
+     "parts": [
+      "read_errors = []\n\ndef fingerprint(rows):\n    records = []\n    groups = defaultdict(list)\n\n    for row in rows:\n        groups[row[\"archive\"]].append(row)\n\n    for archive, items in groups.items():\n        with zipfile.ZipFile(archive) as z:\n            for row in tqdm(\n                items,\n                desc=Path(archive).name\n            ):\n                try:\n                    raw = z.read(row[\"path\"])\n\n                    with Image.open(io.BytesIO(raw)) as original:\n                        im = ImageOps.exif_transpose(\n                            original\n                        ).convert(\"RGB\")\n\n                        mirrored = ImageOps.mirror(im)\n\n                        records.append({\n                            **row,\n\n                            \"file_hash\": hashlib.sha256(\n                                raw\n                            ).hexdigest(),\n\n                            \"pixel_hash\": hashlib.sha256(\n                                f\"{im.size}:RGB:\".encode()\n                                + im.tobytes()\n                            ).hexdigest(),\n\n                            # hash_size=8 = 64 บิต\n                            \"phash\": int(str(\n                                imagehash.phash(im, hash_size=8)\n                            ), 16),\n\n                            \"dhash\": int(str(\n                                imagehash.dhash(im, hash_size=8)\n                            ), 16),\n\n                            \"mirror_phash\": int(str(\n                                imagehash.phash(\n                                    mirrored, hash_size=8\n                                )\n                            ), 16),\n\n                            \"mirror_dhash\": int(str(\n                                imagehash.dhash(\n                                    mirrored, hash_size=8\n                                )\n                            ), 16),\n                        })\n\n                except Exception as exc:\n                    read_errors.append({\n                        **row,\n                        \"error\": str(exc),\n                    })\n\n    return records\n\n\nbase_records = fingerprint(base_inventory)\n\nif read_errors:\n    pd.DataFrame(read_errors).to_csv(\n        REPORT_DIR / \"read_errors.csv\",\n        index=False,\n        encoding=\"utf-8-sig\"\n    )\n    raise ValueError(\n        \"ภาพชุดปัจจุบันอ่านไม่ครบ \"\n        \"หยุดก่อนเพื่อไม่ให้ตรวจซ้ำตกหล่น\"\n    )\n\nnew_records = fingerprint(eligible_inventory)\n\npd.DataFrame(\n    read_errors,\n    columns=[\"source\", \"archive\", \"path\", \"class\", \"error\"]\n).to_csv(\n    REPORT_DIR / \"read_errors.csv\",\n    index=False,\n    encoding=\"utf-8-sig\"\n)\n\nif not new_records:\n    raise ValueError(\"ไม่มีภาพใหม่ที่อ่านสำเร็จ\")\n\n# สร้างดัชนีใหม่ทุกครั้ง\nfile_lookup = {}\npixel_lookup = {}\nreferences = []\n\ndef add_reference(record):\n    file_lookup.setdefault(\n        record[\"file_hash\"], record\n    )\n    pixel_lookup.setdefault(\n        record[\"pixel_hash\"], record\n    )\n    references.append(record)\n\nfor record in base_records:\n    add_reference(record)\n\nresults = []\n\nfor record in tqdm(\n    sorted(\n        new_records,\n        key=lambda row: (row[\"source\"], row[\"path\"])\n    ),\n    desc=\"ตรวจ pHash ≤ 5 และ dHash ≤ 10\"\n):\n    match = file_lookup.get(record[\"file_hash\"])\n    status = \"ไฟล์ซ้ำ\"\n\n    p_distance = 0\n    d_distance = 0\n    orientation = \"ต้นฉบับ\"\n\n    if match is None:\n        match = pixel_lookup.get(record[\"pixel_hash\"])\n        status = \"พิกเซลเหมือนกัน\"\n\n    if match is None:\n        best_pass = None\n        best_near = None\n\n        for reference in references:\n            for mode, pkey, dkey in [\n                (\"ต้นฉบับ\", \"phash\", \"dhash\"),\n                (\n                    \"กลับซ้าย–ขวา\",\n                    \"mirror_phash\",\n                    \"mirror_dhash\"\n                ),\n            ]:\n                pdist = (\n                    record[pkey] ^ reference[\"phash\"]\n                ).bit_count()\n\n                ddist = (\n                    record[dkey] ^ reference[\"dhash\"]\n                ).bit_count()\n\n                # ใช้จัดลำดับคู่ที่ใกล้เกณฑ์ที่สุด\n                rank = (\n                    max(\n                        pdist / PHASH_THRESHOLD,\n                        ddist / DHASH_THRESHOLD\n                    ),\n                    pdist + ddist,\n                )\n\n                candidate = (\n                    rank,\n                    reference,\n                    pdist,\n                    ddist,\n                    mode,\n                )\n\n                if (\n                    best_near is None\n                    or rank < best_near[0]\n                ):\n                    best_near = candidate\n\n                # ต้องผ่านทั้งสองเกณฑ์\n                # ในคู่ภาพเดียวกันและทิศทางเดียวกัน\n                if (\n                    pdist <= PHASH_THRESHOLD\n                    and ddist <= DHASH_THRESHOLD\n                ):\n                    if (\n                        best_pass is None\n                        or rank < best_pass[0]\n                    ):\n                        best_pass = candidate\n\n        chosen = (\n            best_pass\n            if best_pass is not None\n            else best_near\n        )\n\n        (\n            _,\n            match,\n            p_distance,\n            d_distance,\n            orientation,\n        ) = chosen\n\n        status = (\n            \"ภาพคล้าย ต้องตรวจ\"\n            if best_pass is not None\n            else \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n        )\n\n    results.append({\n        \"source\": record[\"source\"],\n        \"archive\": record[\"archive\"],\n        \"path\": record[\"path\"],\n        \"class\": record[\"class\"],\n        \"status\": status,\n\n        \"phash_distance\": p_distance,\n        \"dhash_distance\": d_distance,\n        \"mode\": orientation,\n\n        \"match_source\": match[\"source\"],\n        \"match_archive\": match[\"archive\"],\n        \"match_path\": match[\"path\"],\n        \"match_class\": match[\"class\"],\n\n        \"label_conflict\": (\n            record[\"class\"] != match[\"class\"]\n            if status != \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n            else False\n        ),\n    })\n\n    # ตรวจซ้ำระหว่างภาพใหม่ด้วย รวมทั้งข้าม ZIP\n    # ใส่ทุกภาพเข้าดัชนี แม้ภาพนั้นจะถูกตัดออก\n    add_reference(record)\n\n\nresult_df = pd.DataFrame(results)\n\nselected_df = result_df[\n    result_df[\"status\"] == \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n].copy()\n\nsimilar_df = result_df[\n    result_df[\"status\"] == \"ภาพคล้าย ต้องตรวจ\"\n].copy()\n\nconflict_df = result_df[\n    result_df[\"label_conflict\"]\n].copy()\n\nfor filename, table in [\n    (\"comparison.csv\", result_df),\n    (\"candidates_pending_review.csv\", selected_df),\n    (\"similar_excluded.csv\", similar_df),\n    (\"label_conflicts.csv\", conflict_df),\n]:\n    table.to_csv(\n        REPORT_DIR / filename,\n        index=False,\n        encoding=\"utf-8-sig\"\n    )\n\nprint(\"\\nผลตรวจแยกคลาสและแหล่งข้อมูล\")\ndisplay(pd.crosstab(\n    [result_df[\"class\"], result_df[\"source\"]],\n    result_df[\"status\"]\n))\n\nsummary = []\n\nfor class_name, needed in needs.items():\n    available = int(\n        (selected_df[\"class\"] == class_name).sum()\n    )\n\n    summary.append({\n        \"class\": class_name,\n        \"ปัจจุบัน\": base_counts[class_name],\n        \"ขาดถึง 2000\": needed,\n        \"ภาพรอตรวจหลังตัดซ้ำและคล้าย\": available,\n        \"รวมถ้าผ่านทั้งหมด\": (\n            base_counts[class_name] + available\n        ),\n    })\n\nsummary_df = pd.DataFrame(summary)\n\nsummary_df.to_csv(\n    REPORT_DIR / \"summary.csv\",\n    index=False,\n    encoding=\"utf-8-sig\"\n)\n\nprint(\"\\nสรุป — ยังไม่จำกัดจำนวนเพิ่มที่ 2,000\")\ndisplay(summary_df)\n\nprint(\"ภาพปัจจุบันอ่านสำเร็จ:\", len(base_records))\nprint(\"ภาพใหม่อ่านสำเร็จ:\", len(new_records))\nprint(\"ภาพใหม่อ่านไม่สำเร็จ:\", len(read_errors))\nprint(\"ภาพซ้ำ/คล้ายแต่ป้ายกำกับต่างกัน:\", len(conflict_df))\nprint(\"\\nรายงาน:\", REPORT_DIR)\nprint(\"ยังไม่มีการรวม ZIP หรือลบภาพ\")"
+     ],
+     "lines": 302
+    },
+    {
+     "id": "caaSIa0UpiWD",
+     "position": 27,
+     "codeIndex": 15,
+     "execution": null,
+     "code": "print(\"ผลตรวจแยกคลาสและแหล่งข้อมูล\")\ndisplay(pd.crosstab(\n    [result_df[\"class\"], result_df[\"source\"]],\n    result_df[\"status\"]\n))\n\nprint(\"\\nสรุปจำนวนภาพ\")\ndisplay(summary_df)\n\nprint(\"\\nรายงานบันทึกที่:\", REPORT_DIR)",
+     "sourceSha": "f2ef5e5727e4cff537a2c686a73df54f643b21204c2a46e6d46d8f1a39ebbeb5",
+     "masked": false,
+     "parts": [
+      "print(\"ผลตรวจแยกคลาสและแหล่งข้อมูล\")\ndisplay(pd.crosstab(\n    [result_df[\"class\"], result_df[\"source\"]],\n    result_df[\"status\"]\n))\n\nprint(\"\\nสรุปจำนวนภาพ\")\ndisplay(summary_df)\n\nprint(\"\\nรายงานบันทึกที่:\", REPORT_DIR)"
+     ],
+     "lines": 10
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "6Z3h0aJIkr7I",
+     "index": 4,
+     "kind": "text",
+     "text": "\nผลตรวจแยกคลาสและแหล่งข้อมูล"
+    },
+    {
+     "cell": "6Z3h0aJIkr7I",
+     "index": 5,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "status",
+       "พิกเซลเหมือนกัน",
+       "ภาพคล้าย ต้องตรวจ",
+       "ยังไม่พบภาพซ้ำตามเกณฑ์",
+       "ไฟล์ซ้ำ"
+      ],
+      [
+       "class",
+       "source",
+       "",
+       "",
+       "",
+       ""
+      ]
+     ],
+     "rows": [
+      [
+       "demodicosis",
+       "Folder",
+       "0",
+       "65",
+       "797",
+       "0"
+      ],
+      [
+       "dermatitis",
+       "COCO",
+       "1",
+       "213",
+       "272",
+       "46"
+      ],
+      [
+       "dermatitis",
+       "Folder",
+       "0",
+       "86",
+       "699",
+       "0"
+      ],
+      [
+       "hypersensitivity",
+       "Folder",
+       "0",
+       "22",
+       "249",
+       "13"
+      ]
+     ],
+     "plain": "status                   พิกเซลเหมือนกัน  ภาพคล้าย ต้องตรวจ  \\\nclass            source                                       \ndemodicosis      Folder                0                 65   \ndermatitis       COCO                  1                213   \n                 Folder                0                 86   \nhypersensitivity Folder                0                 22   \n\nstatus                   ยังไม่พบภาพซ้ำตามเกณฑ์  ไฟล์ซ้ำ  \nclass            source                                   \ndemodicosis      Folder                     797        0  \ndermatitis       COCO                       272       46  \n                 Folder                     699        0  \nhypersensitivity Folder                     249       13  "
+    },
+    {
+     "cell": "6Z3h0aJIkr7I",
+     "index": 6,
+     "kind": "text",
+     "text": "\nสรุป — ยังไม่จำกัดจำนวนเพิ่มที่ 2,000"
+    },
+    {
+     "cell": "6Z3h0aJIkr7I",
+     "index": 7,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "class",
+       "ปัจจุบัน",
+       "ขาดถึง 2000",
+       "ภาพรอตรวจหลังตัดซ้ำและคล้าย",
+       "รวมถ้าผ่านทั้งหมด"
+      ]
+     ],
+     "rows": [
+      [
+       "0",
+       "bacterial_dermatosis",
+       "1446",
+       "554",
+       "0",
+       "1446"
+      ],
+      [
+       "1",
+       "demodicosis",
+       "1475",
+       "525",
+       "797",
+       "2272"
+      ],
+      [
+       "2",
+       "dermatitis",
+       "1227",
+       "773",
+       "971",
+       "2198"
+      ],
+      [
+       "3",
+       "hypersensitivity",
+       "1738",
+       "262",
+       "249",
+       "1987"
+      ]
+     ],
+     "plain": "                  class  ปัจจุบัน  ขาดถึง 2000  ภาพรอตรวจหลังตัดซ้ำและคล้าย  \\\n0  bacterial_dermatosis      1446          554                            0   \n1           demodicosis      1475          525                          797   \n2            dermatitis      1227          773                          971   \n3      hypersensitivity      1738          262                          249   \n\n   รวมถ้าผ่านทั้งหมด  \n0               1446  \n1               2272  \n2               2198  \n3               1987  "
+    },
+    {
+     "cell": "6Z3h0aJIkr7I",
+     "index": 8,
+     "kind": "text",
+     "text": "ภาพปัจจุบันอ่านสำเร็จ: 13570\nภาพใหม่อ่านสำเร็จ: 2463\nภาพใหม่อ่านไม่สำเร็จ: 0\nภาพซ้ำ/คล้ายแต่ป้ายกำกับต่างกัน: 11\n\nรายงาน: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/check_phash5_dhash10_20261124_215911_4d3e7e\nยังไม่มีการรวม ZIP หรือลบภาพ"
+    },
+    {
+     "cell": "caaSIa0UpiWD",
+     "index": 0,
+     "kind": "text",
+     "text": "ผลตรวจแยกคลาสและแหล่งข้อมูล"
+    },
+    {
+     "cell": "caaSIa0UpiWD",
+     "index": 1,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "status",
+       "พิกเซลเหมือนกัน",
+       "ภาพคล้าย ต้องตรวจ",
+       "ยังไม่พบภาพซ้ำตามเกณฑ์",
+       "ไฟล์ซ้ำ"
+      ],
+      [
+       "class",
+       "source",
+       "",
+       "",
+       "",
+       ""
+      ]
+     ],
+     "rows": [
+      [
+       "demodicosis",
+       "Folder",
+       "0",
+       "65",
+       "797",
+       "0"
+      ],
+      [
+       "dermatitis",
+       "COCO",
+       "1",
+       "213",
+       "272",
+       "46"
+      ],
+      [
+       "dermatitis",
+       "Folder",
+       "0",
+       "86",
+       "699",
+       "0"
+      ],
+      [
+       "hypersensitivity",
+       "Folder",
+       "0",
+       "22",
+       "249",
+       "13"
+      ]
+     ],
+     "plain": "status                   พิกเซลเหมือนกัน  ภาพคล้าย ต้องตรวจ  \\\nclass            source                                       \ndemodicosis      Folder                0                 65   \ndermatitis       COCO                  1                213   \n                 Folder                0                 86   \nhypersensitivity Folder                0                 22   \n\nstatus                   ยังไม่พบภาพซ้ำตามเกณฑ์  ไฟล์ซ้ำ  \nclass            source                                   \ndemodicosis      Folder                     797        0  \ndermatitis       COCO                       272       46  \n                 Folder                     699        0  \nhypersensitivity Folder                     249       13  "
+    },
+    {
+     "cell": "caaSIa0UpiWD",
+     "index": 2,
+     "kind": "text",
+     "text": "\nสรุปจำนวนภาพ"
+    },
+    {
+     "cell": "caaSIa0UpiWD",
+     "index": 3,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "class",
+       "ปัจจุบัน",
+       "ขาดถึง 2000",
+       "ภาพรอตรวจหลังตัดซ้ำและคล้าย",
+       "รวมถ้าผ่านทั้งหมด"
+      ]
+     ],
+     "rows": [
+      [
+       "0",
+       "bacterial_dermatosis",
+       "1446",
+       "554",
+       "0",
+       "1446"
+      ],
+      [
+       "1",
+       "demodicosis",
+       "1475",
+       "525",
+       "797",
+       "2272"
+      ],
+      [
+       "2",
+       "dermatitis",
+       "1227",
+       "773",
+       "971",
+       "2198"
+      ],
+      [
+       "3",
+       "hypersensitivity",
+       "1738",
+       "262",
+       "249",
+       "1987"
+      ]
+     ],
+     "plain": "                  class  ปัจจุบัน  ขาดถึง 2000  ภาพรอตรวจหลังตัดซ้ำและคล้าย  \\\n0  bacterial_dermatosis      1446          554                            0   \n1           demodicosis      1475          525                          797   \n2            dermatitis      1227          773                          971   \n3      hypersensitivity      1738          262                          249   \n\n   รวมถ้าผ่านทั้งหมด  \n0               1446  \n1               2272  \n2               2198  \n3               1987  "
+    },
+    {
+     "cell": "caaSIa0UpiWD",
+     "index": 4,
+     "kind": "text",
+     "text": "\nรายงานบันทึกที่: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/check_phash5_dhash10_20261124_215911_4d3e7e"
+    }
+   ],
+   "skipped": [
+    {
+     "cell": "6Z3h0aJIkr7I",
+     "index": 0,
+     "why": "Progress bar / Widget"
+    },
+    {
+     "cell": "6Z3h0aJIkr7I",
+     "index": 1,
+     "why": "Progress bar / Widget"
+    },
+    {
+     "cell": "6Z3h0aJIkr7I",
+     "index": 2,
+     "why": "Progress bar / Widget"
+    },
+    {
+     "cell": "6Z3h0aJIkr7I",
+     "index": 3,
+     "why": "Progress bar / Widget"
+    }
+   ],
+   "withheld": []
+  },
+  "c4": {
+   "heading": "เซลล์ 4 — ดูคู่ภาพที่ถูกตัดเป็นภาพคล้าย",
+   "deps": [
+    [
+     "c3",
+     "ใช้ similar_df"
+    ]
+   ],
+   "notes": [
+    "เจ้าของโครงการยืนยันสิทธิ์เผยแพร่ภาพคู่จากแหล่งใหม่ทั้งหมด (27 พ.ย. 2026)",
+    "แสดงเพียง 10 คู่แรกจาก 386 คู่ที่ผ่านทั้งสองเกณฑ์ (START = 0, SHOW = 10)"
+   ],
+   "cells": [
+    {
+     "id": "nTZl0Yjwkwo7",
+     "position": 29,
+     "codeIndex": 16,
+     "execution": null,
+     "code": "import matplotlib.pyplot as plt\n\nSTART = 0   # หน้าถัดไปเปลี่ยนเป็น 10, 20, 30, ...\nSHOW = 10\n\ndef load_preview(archive, path):\n    with zipfile.ZipFile(archive) as z:\n        with Image.open(\n            io.BytesIO(z.read(path))\n        ) as original:\n            im = ImageOps.exif_transpose(\n                original\n            ).convert(\"RGB\")\n\n            im.thumbnail((600, 600))\n            return im\n\nreview = similar_df.sort_values(\n    [\"phash_distance\", \"dhash_distance\"]\n)\n\nfor _, row in review.iloc[START:START + SHOW].iterrows():\n    fig, axes = plt.subplots(\n        1, 2, figsize=(10, 4)\n    )\n\n    # แสดงภาพใหม่ในทิศทางที่ใช้จับคู่\n    new_image = load_preview(\n        row[\"archive\"], row[\"path\"]\n    )\n\n    if row[\"mode\"] == \"กลับซ้าย–ขวา\":\n        new_image = ImageOps.mirror(new_image)\n\n    axes[0].imshow(new_image)\n    axes[0].set_title(\n        f\"NEW: {row['source']} / {row['class']}\"\n    )\n\n    axes[1].imshow(load_preview(\n        row[\"match_archive\"],\n        row[\"match_path\"]\n    ))\n    axes[1].set_title(\n        f\"{row['match_source']} / {row['match_class']}\"\n    )\n\n    for ax in axes:\n        ax.axis(\"off\")\n\n    fig.suptitle(\n        f\"pHash {row['phash_distance']}/64 | \"\n        f\"dHash {row['dhash_distance']}/64\"\n    )\n\n    plt.tight_layout()\n    plt.show()\n\n    print(\"ใหม่:\", row[\"path\"])\n    print(\"เทียบ:\", row[\"match_path\"])\n    print(\"ทิศทาง:\", row[\"mode\"])\n    print()\n\nif review.empty:\n    print(\"ไม่พบภาพคล้ายที่ผ่านทั้งสองเกณฑ์\")",
+     "sourceSha": "71e9b7de41012231084f4bafd3318aff458516270e0ad6231d1624ff428c0a7d",
+     "masked": false,
+     "parts": [
+      "import matplotlib.pyplot as plt\n\nSTART = 0   # หน้าถัดไปเปลี่ยนเป็น 10, 20, 30, ...\nSHOW = 10\n\ndef load_preview(archive, path):\n    with zipfile.ZipFile(archive) as z:\n        with Image.open(\n            io.BytesIO(z.read(path))\n        ) as original:\n            im = ImageOps.exif_transpose(\n                original\n            ).convert(\"RGB\")\n\n            im.thumbnail((600, 600))\n            return im\n\nreview = similar_df.sort_values(\n    [\"phash_distance\", \"dhash_distance\"]\n)\n\nfor _, row in review.iloc[START:START + SHOW].iterrows():\n    fig, axes = plt.subplots(\n        1, 2, figsize=(10, 4)\n    )\n\n    # แสดงภาพใหม่ในทิศทางที่ใช้จับคู่\n    new_image = load_preview(\n        row[\"archive\"], row[\"path\"]\n    )\n\n    if row[\"mode\"] == \"กลับซ้าย–ขวา\":\n        new_image = ImageOps.mirror(new_image)\n\n    axes[0].imshow(new_image)\n    axes[0].set_title(\n        f\"NEW: {row['source']} / {row['class']}\"\n    )\n\n    axes[1].imshow(load_preview(\n        row[\"match_archive\"],\n        row[\"match_path\"]\n    ))\n    axes[1].set_title(\n        f\"{row['match_source']} / {row['match_class']}\"\n    )\n\n    for ax in axes:\n        ax.axis(\"off\")\n\n    fig.suptitle(\n        f\"pHash {row['phash_distance']}/64 | \"\n        f\"dHash {row['dhash_distance']}/64\"\n    )\n\n    plt.tight_layout()\n    plt.show()\n\n    print(\"ใหม่:\", row[\"path\"])\n    print(\"เทียบ:\", row[\"match_path\"])\n    print(\"ทิศทาง:\", row[\"mode\"])\n    print()\n\nif review.empty:\n    print(\"ไม่พบภาพคล้ายที่ผ่านทั้งสองเกณฑ์\")"
+     ],
+     "lines": 65
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 0,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/c-round-c/c4__nTZl0Yjwkwo7__o0.png",
+     "sha256": "3ce4ed71f58d5304e18d39acc19f51b5470ccbd67cf16396b97bc1be46c94af7",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 1,
+     "kind": "text",
+     "text": "ใหม่: test/1000010509_x4_jpg.rf.6229cc1527f9aad91a761275fc4011b6.jpg\nเทียบ: dog_skin_dataset/dermatitis/dataset_5__1000010509_x4_jpg.rf.2b0058bce03711e622a4af823a8b066e.jpg\nทิศทาง: ต้นฉบับ"
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 2,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/c-round-c/c4__nTZl0Yjwkwo7__o2.png",
+     "sha256": "6094b04c719420484f4b15c10d4249bada2f28843707eba29b20a62abe33601a",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 3,
+     "kind": "text",
+     "text": "ใหม่: test/1000010543_x16_jpg.rf.726221023507e9fcc07c48d37e59616d.jpg\nเทียบ: dog_skin_dataset/dermatitis/dataset_1__1000010543_x16_jpg.rf.3d5c8fbd838ce372995e687752cdb307.jpg\nทิศทาง: ต้นฉบับ"
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 4,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/c-round-c/c4__nTZl0Yjwkwo7__o4.png",
+     "sha256": "e2d3a3ae01dbbf6b70183575c78e90cf54c635e77c9e03eb0124694530e7e26c",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 5,
+     "kind": "text",
+     "text": "ใหม่: test/1000010549_x16_jpg.rf.2f5ba8bd111748161416c8430fe9deb8.jpg\nเทียบ: dog_skin_dataset/dermatitis/dataset_1__1000010549_x16_jpg.rf.c54f966f1f37e476e44c2ccbbe53270c.jpg\nทิศทาง: ต้นฉบับ"
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 6,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/c-round-c/c4__nTZl0Yjwkwo7__o6.png",
+     "sha256": "707765625b26fa028a9b1cb8fbd422b2c4dae5eeeee5cd7ed623d8f87d05e111",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 7,
+     "kind": "text",
+     "text": "ใหม่: test/1000010551_x16_jpg.rf.91988a709932b13e0f6fc796a0f912e2.jpg\nเทียบ: dog_skin_dataset/dermatitis/dataset_1__1000010551_x16_jpg.rf.89ef7b831104d9376dd41b6005ca37e9.jpg\nทิศทาง: ต้นฉบับ"
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 8,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/c-round-c/c4__nTZl0Yjwkwo7__o8.png",
+     "sha256": "81a3b7e672ed6bff579af62cc2d6beb0ca8391067275231d2e65308356d7bbf1",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 9,
+     "kind": "text",
+     "text": "ใหม่: test/1000010558_x4_jpg.rf.dba9ddaa3c5e80c01a667bab3bb9ab14.jpg\nเทียบ: dog_skin_dataset/dermatitis/vetderm_20261124_213348_248405_0083_Dermatitis_0025.jpg\nทิศทาง: ต้นฉบับ"
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 10,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/c-round-c/c4__nTZl0Yjwkwo7__o10.png",
+     "sha256": "012e3162f0c38ea6f5b8459c6547d8899422092e358da774e4ac84dd1b4c488f",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 11,
+     "kind": "text",
+     "text": "ใหม่: test/1000010586_x4_jpg.rf.c8e5d9e859b1ff87289a6e6d64913b2f.jpg\nเทียบ: dog_skin_dataset/dermatitis/dataset_5__1000010586_x4_jpg.rf.04f2605272560bf1e8c1ff096a5aaa32.jpg\nทิศทาง: ต้นฉบับ"
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 12,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/c-round-c/c4__nTZl0Yjwkwo7__o12.png",
+     "sha256": "63d99377cbc8b40a9a1de3da9ed733c7c6e244321b4a744aa05270c359c757f8",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 13,
+     "kind": "text",
+     "text": "ใหม่: test/1000010597_x4_jpg.rf.1dbe6785413bfcb217a17760b8d72339.jpg\nเทียบ: dog_skin_dataset/dermatitis/dataset_1__1000010597_x4_jpg.rf.e9ccc64314fe4b9fcb186f4d04167b9a.jpg\nทิศทาง: ต้นฉบับ"
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 14,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/c-round-c/c4__nTZl0Yjwkwo7__o14.png",
+     "sha256": "2ce152072e10de5a50ff73a33414b5885da5e334d80dd5afe367ef5345ab8cd2",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 15,
+     "kind": "text",
+     "text": "ใหม่: test/1000010610_x4_jpg.rf.c0927d9b9ee393d5e114184c2f056809.jpg\nเทียบ: dog_skin_dataset/dermatitis/dataset_5__1000010610_x4_jpg.rf.cc67a4b70b31537ad8e8c7ba2c79559e.jpg\nทิศทาง: ต้นฉบับ"
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 16,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/c-round-c/c4__nTZl0Yjwkwo7__o16.png",
+     "sha256": "5d12207507970a0de473f1b7d6e76eaeb481460d2e1b749c46bd9c9297cd87de",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 17,
+     "kind": "text",
+     "text": "ใหม่: test/1000010614_x4_jpg.rf.d967b81e012d4248133139d945e0e93f.jpg\nเทียบ: dog_skin_dataset/dermatitis/dataset_5__1000010614_x4_jpg.rf.8ee4c01ebd6fc1f9dc8113ea9041dd6e.jpg\nทิศทาง: ต้นฉบับ"
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 18,
+     "kind": "figure",
+     "figure": "<Figure size 1000x400 with 2 Axes>",
+     "src": "assets/colab-part2/c-round-c/c4__nTZl0Yjwkwo7__o18.png",
+     "sha256": "c2975593612dd57eec7cc29696a29d2dd663575d96270ea032e3bbf28f666c5f",
+     "width": 805,
+     "height": 397
+    },
+    {
+     "cell": "nTZl0Yjwkwo7",
+     "index": 19,
+     "kind": "text",
+     "text": "ใหม่: test/1000010628_x4_jpg.rf.6ff8898f19eb2c87c20694445162032c.jpg\nเทียบ: dog_skin_dataset/dermatitis/dataset_1__1000010628_x4_jpg.rf.7e1c28a5bf4a0072bdc1038bcc117f2b.jpg\nทิศทาง: ต้นฉบับ"
+    }
+   ],
+   "skipped": [],
+   "withheld": []
+  },
+  "c5": {
+   "heading": "(ไม่มีหัวข้อ) รวม ZIP เพิ่ม 2,017 ภาพ",
+   "deps": [
+    [
+     "c3",
+     "ใช้ result_df"
+    ],
+    [
+     "c1",
+     "ใช้ BASE_ZIP"
+    ]
+   ],
+   "notes": [],
+   "cells": [
+    {
+     "id": "sW0eURACp_04",
+     "position": 30,
+     "codeIndex": 17,
+     "execution": null,
+     "code": "import zipfile\nimport shutil\nimport pandas as pd\n\nfrom pathlib import Path, PurePosixPath\nfrom collections import Counter\nfrom datetime import datetime\nfrom uuid import uuid4\nfrom tqdm.auto import tqdm\n\n# ใช้ผลตรวจล่าสุด\nselected_df = result_df[\n    result_df[\"status\"] == \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n].copy()\n\nexpected_additions = {\n    \"demodicosis\": 797,\n    \"dermatitis\": 971,\n    \"hypersensitivity\": 249,\n}\n\nactual_additions = selected_df[\"class\"].value_counts().to_dict()\n\nif actual_additions != expected_additions:\n    raise ValueError(\n        f\"จำนวนไม่ตรงกับผลล่าสุด: {actual_additions}\\n\"\n        \"หยุดก่อนเพื่อไม่รวมข้อมูลผิดรอบ\"\n    )\n\nif selected_df.duplicated([\"archive\", \"path\"]).any():\n    raise ValueError(\"พบรายการภาพซ้ำในรายชื่อที่จะเพิ่ม\")\n\n# ตรวจว่ามีไฟล์ต้นทางครบก่อนเริ่ม\nBASE_ZIP = Path(BASE_ZIP)\n\nfor archive in [str(BASE_ZIP), *selected_df[\"archive\"].unique()]:\n    if not Path(archive).is_file():\n        raise FileNotFoundError(archive)\n\nrun_id = (\n    datetime.now().strftime(\"%Y%m%d_%H%M%S\")\n    + \"_\" + uuid4().hex[:6]\n)\n\nOUTPUT_ZIP = BASE_ZIP.parent / (\n    f\"dog_skin_dataset_NewAdd_plus2017_{run_id}.zip\"\n)\nTEMP_ZIP = OUTPUT_ZIP.with_suffix(\".zip.partial\")\nLOG_PATH = OUTPUT_ZIP.with_suffix(\".added.csv\")\n\nEXTS = {\n    \".jpg\", \".jpeg\", \".png\", \".webp\",\n    \".bmp\", \".tif\", \".tiff\"\n}\n\ndef is_dataset_image(name):\n    p = PurePosixPath(name)\n    return (\n        not name.endswith(\"/\")\n        and p.suffix.lower() in EXTS\n        and \"__MACOSX\" not in p.parts\n        and not p.name.startswith(\".\")\n    )\n\nadded_log = []\n\ntry:\n    with zipfile.ZipFile(BASE_ZIP) as base_z:\n        original_names = base_z.namelist()\n\n        if len(original_names) != len(set(original_names)):\n            raise ValueError(\"ZIP ปัจจุบันมีชื่อสมาชิกซ้ำ\")\n\n        original_images = [\n            n for n in original_names if is_dataset_image(n)\n        ]\n\n        if len(original_images) != 13570:\n            raise ValueError(\n                f\"ชุดปัจจุบันมี {len(original_images)} ภาพ \"\n                \"ไม่ตรงกับ 13,570 ภาพในผลตรวจ\"\n            )\n\n        # หาโฟลเดอร์คลาสจริงจาก ZIP ปัจจุบัน\n        class_folders = {}\n\n        for class_name in expected_additions:\n            folders = set()\n\n            for name in original_images:\n                parts = PurePosixPath(name).parts\n\n                for index, part in enumerate(parts[:-1]):\n                    if part.lower() == class_name:\n                        folders.add(\n                            \"/\".join(parts[:index + 1])\n                        )\n\n            if len(folders) != 1:\n                raise ValueError(\n                    f\"หาโฟลเดอร์ {class_name} ไม่ชัดเจน: {folders}\"\n                )\n\n            class_folders[class_name] = next(iter(folders))\n\n        with zipfile.ZipFile(\n            TEMP_ZIP,\n            \"w\",\n            compression=zipfile.ZIP_DEFLATED,\n            compresslevel=6,\n            allowZip64=True,\n        ) as out_z:\n\n            existing_names = set(original_names)\n\n            # คัดลอกข้อมูลเดิมทั้งหมด\n            for info in tqdm(\n                base_z.infolist(),\n                desc=\"คัดลอกชุดปัจจุบัน\"\n            ):\n                if info.is_dir():\n                    out_z.writestr(info, b\"\")\n                else:\n                    with base_z.open(info) as src, \\\n                         out_z.open(\n                             info, \"w\", force_zip64=True\n                         ) as dst:\n                        shutil.copyfileobj(\n                            src, dst, length=1024 * 1024\n                        )\n\n            # เพิ่มเฉพาะภาพที่เลือกจากผลตรวจ\n            sequence = 0\n\n            for archive, group in selected_df.groupby(\n                \"archive\", sort=True\n            ):\n                with zipfile.ZipFile(archive) as source_z:\n                    for _, row in tqdm(\n                        group.iterrows(),\n                        total=len(group),\n                        desc=f\"เพิ่มจาก {Path(archive).name}\"\n                    ):\n                        sequence += 1\n\n                        extension = PurePosixPath(\n                            row[\"path\"]\n                        ).suffix.lower()\n\n                        target_path = (\n                            f\"{class_folders[row['class']]}/\"\n                            f\"added_{run_id}_{sequence:05d}\"\n                            f\"{extension}\"\n                        )\n\n                        if target_path in existing_names:\n                            raise ValueError(\n                                f\"ชื่อไฟล์ชนกัน: {target_path}\"\n                            )\n\n                        with source_z.open(row[\"path\"]) as src, \\\n                             out_z.open(\n                                 target_path,\n                                 \"w\",\n                                 force_zip64=True\n                             ) as dst:\n                            shutil.copyfileobj(\n                                src, dst, length=1024 * 1024\n                            )\n\n                        existing_names.add(target_path)\n\n                        added_log.append({\n                            \"source\": row[\"source\"],\n                            \"source_archive\": archive,\n                            \"source_path\": row[\"path\"],\n                            \"class\": row[\"class\"],\n                            \"target_path\": target_path,\n                            \"screening_status\": row[\"status\"],\n                            \"phash_threshold\": 5,\n                            \"dhash_threshold\": 10,\n                        })\n\n    print(\"\\nตรวจความสมบูรณ์ ZIP ใหม่...\")\n\n    with zipfile.ZipFile(TEMP_ZIP) as check_z:\n        bad_file = check_z.testzip()\n\n        if bad_file is not None:\n            raise ValueError(f\"พบไฟล์เสีย: {bad_file}\")\n\n        final_names = check_z.namelist()\n\n        if len(final_names) != len(set(final_names)):\n            raise ValueError(\"ZIP ใหม่มีชื่อสมาชิกซ้ำ\")\n\n        if not set(original_names).issubset(final_names):\n            raise ValueError(\"ข้อมูลเดิมถูกคัดลอกไม่ครบ\")\n\n        final_images = [\n            n for n in final_names if is_dataset_image(n)\n        ]\n\n        if len(final_images) != 15587:\n            raise ValueError(\n                f\"จำนวนภาพไม่ตรง: {len(final_images)} \"\n                \"ควรเป็น 15,587\"\n            )\n\n        for class_name, added_count in expected_additions.items():\n            folder = class_folders[class_name] + \"/\"\n\n            before = sum(\n                n.startswith(folder) for n in original_images\n            )\n            after = sum(\n                n.startswith(folder) for n in final_images\n            )\n\n            if after != before + added_count:\n                raise ValueError(\n                    f\"จำนวนคลาส {class_name} ไม่ตรง\"\n                )\n\n    pd.DataFrame(added_log).to_csv(\n        LOG_PATH,\n        index=False,\n        encoding=\"utf-8-sig\"\n    )\n\n    TEMP_ZIP.rename(OUTPUT_ZIP)\n\n    print(\"\\n✅ สร้าง ZIP ใหม่สำเร็จ\")\n    print(\"เพิ่มทั้งหมด:\", len(added_log), \"ภาพ\")\n    print(\"ภาพรวมทั้งหมด:\", len(final_images), \"ภาพ\")\n    print(\"\\nZIP ใหม่:\", OUTPUT_ZIP)\n    print(\"บันทึกที่มาภาพ:\", LOG_PATH)\n    print(\"\\nZIP ปัจจุบันยังอยู่เหมือนเดิม\")\n\nexcept Exception:\n    print(\"\\nยังสร้างไม่สำเร็จ ZIP ปัจจุบันไม่ได้ถูกแก้ไข\")\n    print(\"ไฟล์ชั่วคราว:\", TEMP_ZIP)\n    raise",
+     "sourceSha": "4b57bc7797c6dd18fd626b0480cb17ddb89f53ee6e48eae3a9ec0c5f64efe1a7",
+     "masked": false,
+     "parts": [
+      "import zipfile\nimport shutil\nimport pandas as pd\n\nfrom pathlib import Path, PurePosixPath\nfrom collections import Counter\nfrom datetime import datetime\nfrom uuid import uuid4\nfrom tqdm.auto import tqdm\n\n# ใช้ผลตรวจล่าสุด\nselected_df = result_df[\n    result_df[\"status\"] == \"ยังไม่พบภาพซ้ำตามเกณฑ์\"\n].copy()\n\nexpected_additions = {\n    \"demodicosis\": 797,\n    \"dermatitis\": 971,\n    \"hypersensitivity\": 249,\n}\n\nactual_additions = selected_df[\"class\"].value_counts().to_dict()\n\nif actual_additions != expected_additions:\n    raise ValueError(\n        f\"จำนวนไม่ตรงกับผลล่าสุด: {actual_additions}\\n\"\n        \"หยุดก่อนเพื่อไม่รวมข้อมูลผิดรอบ\"\n    )\n\nif selected_df.duplicated([\"archive\", \"path\"]).any():\n    raise ValueError(\"พบรายการภาพซ้ำในรายชื่อที่จะเพิ่ม\")\n\n# ตรวจว่ามีไฟล์ต้นทางครบก่อนเริ่ม\nBASE_ZIP = Path(BASE_ZIP)\n\nfor archive in [str(BASE_ZIP), *selected_df[\"archive\"].unique()]:\n    if not Path(archive).is_file():\n        raise FileNotFoundError(archive)\n\nrun_id = (\n    datetime.now().strftime(\"%Y%m%d_%H%M%S\")\n    + \"_\" + uuid4().hex[:6]\n)\n\nOUTPUT_ZIP = BASE_ZIP.parent / (\n    f\"dog_skin_dataset_NewAdd_plus2017_{run_id}.zip\"\n)\nTEMP_ZIP = OUTPUT_ZIP.with_suffix(\".zip.partial\")\nLOG_PATH = OUTPUT_ZIP.with_suffix(\".added.csv\")\n\nEXTS = {\n    \".jpg\", \".jpeg\", \".png\", \".webp\",\n    \".bmp\", \".tif\", \".tiff\"\n}\n\ndef is_dataset_image(name):\n    p = PurePosixPath(name)\n    return (\n        not name.endswith(\"/\")\n        and p.suffix.lower() in EXTS\n        and \"__MACOSX\" not in p.parts\n        and not p.name.startswith(\".\")\n    )\n\nadded_log = []\n\ntry:\n    with zipfile.ZipFile(BASE_ZIP) as base_z:\n        original_names = base_z.namelist()\n\n        if len(original_names) != len(set(original_names)):\n            raise ValueError(\"ZIP ปัจจุบันมีชื่อสมาชิกซ้ำ\")\n\n        original_images = [\n            n for n in original_names if is_dataset_image(n)\n        ]\n\n        if len(original_images) != 13570:\n            raise ValueError(\n                f\"ชุดปัจจุบันมี {len(original_images)} ภาพ \"\n                \"ไม่ตรงกับ 13,570 ภาพในผลตรวจ\"\n            )\n\n        # หาโฟลเดอร์คลาสจริงจาก ZIP ปัจจุบัน\n        class_folders = {}\n\n        for class_name in expected_additions:\n            folders = set()\n\n            for name in original_images:\n                parts = PurePosixPath(name).parts\n\n                for index, part in enumerate(parts[:-1]):\n                    if part.lower() == class_name:\n                        folders.add(\n                            \"/\".join(parts[:index + 1])\n                        )\n\n            if len(folders) != 1:\n                raise ValueError(\n                    f\"หาโฟลเดอร์ {class_name} ไม่ชัดเจน: {folders}\"\n                )\n\n            class_folders[class_name] = next(iter(folders))\n\n        with zipfile.ZipFile(\n            TEMP_ZIP,\n            \"w\",\n            compression=zipfile.ZIP_DEFLATED,\n            compresslevel=6,\n            allowZip64=True,\n        ) as out_z:\n\n            existing_names = set(original_names)\n\n            # คัดลอกข้อมูลเดิมทั้งหมด\n            for info in tqdm(\n                base_z.infolist(),\n                desc=\"คัดลอกชุดปัจจุบัน\"\n            ):\n                if info.is_dir():\n                    out_z.writestr(info, b\"\")\n                else:\n                    with base_z.open(info) as src, \\\n                         out_z.open(\n                             info, \"w\", force_zip64=True\n                         ) as dst:\n                        shutil.copyfileobj(\n                            src, dst, length=1024 * 1024\n                        )\n\n            # เพิ่มเฉพาะภาพที่เลือกจากผลตรวจ\n            sequence = 0\n\n            for archive, group in selected_df.groupby(\n                \"archive\", sort=True\n            ):\n                with zipfile.ZipFile(archive) as source_z:\n                    for _, row in tqdm(\n                        group.iterrows(),\n                        total=len(group),\n                        desc=f\"เพิ่มจาก {Path(archive).name}\"\n                    ):\n                        sequence += 1\n\n                        extension = PurePosixPath(\n                            row[\"path\"]\n                        ).suffix.lower()\n\n                        target_path = (\n                            f\"{class_folders[row['class']]}/\"\n                            f\"added_{run_id}_{sequence:05d}\"\n                            f\"{extension}\"\n                        )\n\n                        if target_path in existing_names:\n                            raise ValueError(\n                                f\"ชื่อไฟล์ชนกัน: {target_path}\"\n                            )\n\n                        with source_z.open(row[\"path\"]) as src, \\\n                             out_z.open(\n                                 target_path,\n                                 \"w\",\n                                 force_zip64=True\n                             ) as dst:\n                            shutil.copyfileobj(\n                                src, dst, length=1024 * 1024\n                            )\n\n                        existing_names.add(target_path)\n\n                        added_log.append({\n                            \"source\": row[\"source\"],\n                            \"source_archive\": archive,\n                            \"source_path\": row[\"path\"],\n                            \"class\": row[\"class\"],\n                            \"target_path\": target_path,\n                            \"screening_status\": row[\"status\"],\n                            \"phash_threshold\": 5,\n                            \"dhash_threshold\": 10,\n                        })\n\n    print(\"\\nตรวจความสมบูรณ์ ZIP ใหม่...\")\n\n    with zipfile.ZipFile(TEMP_ZIP) as check_z:\n        bad_file = check_z.testzip()\n\n        if bad_file is not None:\n            raise ValueError(f\"พบไฟล์เสีย: {bad_file}\")\n\n        final_names = check_z.namelist()\n\n        if len(final_names) != len(set(final_names)):\n            raise ValueError(\"ZIP ใหม่มีชื่อสมาชิกซ้ำ\")\n\n        if not set(original_names).issubset(final_names):\n            raise ValueError(\"ข้อมูลเดิมถูกคัดลอกไม่ครบ\")\n\n        final_images = [\n            n for n in final_names if is_dataset_image(n)\n        ]\n\n        if len(final_images) != 15587:\n            raise ValueError(\n                f\"จำนวนภาพไม่ตรง: {len(final_images)} \"\n                \"ควรเป็น 15,587\"\n            )\n\n        for class_name, added_count in expected_additions.items():\n            folder = class_folders[class_name] + \"/\"\n\n            before = sum(\n                n.startswith(folder) for n in original_images\n            )\n            after = sum(\n                n.startswith(folder) for n in final_images\n            )\n\n            if after != before + added_count:\n                raise ValueError(\n                    f\"จำนวนคลาส {class_name} ไม่ตรง\"\n                )\n\n    pd.DataFrame(added_log).to_csv(\n        LOG_PATH,\n        index=False,\n        encoding=\"utf-8-sig\"\n    )\n\n    TEMP_ZIP.rename(OUTPUT_ZIP)\n\n    print(\"\\n✅ สร้าง ZIP ใหม่สำเร็จ\")\n    print(\"เพิ่มทั้งหมด:\", len(added_log), \"ภาพ\")\n    print(\"ภาพรวมทั้งหมด:\", len(final_images), \"ภาพ\")\n    print(\"\\nZIP ใหม่:\", OUTPUT_ZIP)\n    print(\"บันทึกที่มาภาพ:\", LOG_PATH)\n    print(\"\\nZIP ปัจจุบันยังอยู่เหมือนเดิม\")\n\nexcept Exception:\n    print(\"\\nยังสร้างไม่สำเร็จ ZIP ปัจจุบันไม่ได้ถูกแก้ไข\")\n    print(\"ไฟล์ชั่วคราว:\", TEMP_ZIP)\n    raise"
+     ],
+     "lines": 243
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "sW0eURACp_04",
+     "index": 3,
+     "kind": "text",
+     "text": "\nตรวจความสมบูรณ์ ZIP ใหม่...\n\n✅ สร้าง ZIP ใหม่สำเร็จ\nเพิ่มทั้งหมด: 2017 ภาพ\nภาพรวมทั้งหมด: 15587 ภาพ\n\nZIP ใหม่: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/dog_skin_dataset_NewAdd_plus2017_20261124_222323_19101b.zip\nบันทึกที่มาภาพ: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/dog_skin_dataset_NewAdd_plus2017_20261124_222323_19101b.added.csv\n\nZIP ปัจจุบันยังอยู่เหมือนเดิม"
+    }
+   ],
+   "skipped": [
+    {
+     "cell": "sW0eURACp_04",
+     "index": 0,
+     "why": "Progress bar / Widget"
+    },
+    {
+     "cell": "sW0eURACp_04",
+     "index": 1,
+     "why": "Progress bar / Widget"
+    },
+    {
+     "cell": "sW0eURACp_04",
+     "index": 2,
+     "why": "Progress bar / Widget"
+    }
+   ],
+   "withheld": []
+  },
+  "d1": {
+   "heading": "(ไม่มีหัวข้อ) นับจำนวนภาพต่อคลาสใน ZIP สุดท้าย",
+   "deps": [
+    [
+     "c5",
+     "ZIP ที่รวมภาพแล้ว"
+    ]
+   ],
+   "notes": [
+    "Cell ตรวจไฟล์ชื่อ dog_skin_dataset_NewAdd5:23AM.zip ซึ่งต่างจากชื่อที่ C5 สร้าง (dog_skin_dataset_NewAdd_plus2017_20261124_222323_19101b.zip) จำนวนรายคลาสตรงกับ “รวมถ้าผ่านทั้งหมด” ของ C3 ทุกคลาส แต่ Notebook ไม่ได้บันทึกการเปลี่ยนชื่อไฟล์"
+   ],
+   "cells": [
+    {
+     "id": "VSgqxxQDqvgy",
+     "position": 32,
+     "codeIndex": 18,
+     "execution": null,
+     "code": "import zipfile\nfrom pathlib import Path, PurePosixPath\nfrom collections import Counter\nimport pandas as pd\nfrom IPython.display import display\n\nPROJECT_DIR = Path(\n    \"/content/drive/MyDrive/dog_project/ICEDOG11 25 2026\"\n)\n\n# ถ้าเพิ่งสร้าง ZIP สำเร็จ ใช้ OUTPUT_ZIP ได้เลย\n# หรือแก้เป็นพาธ ZIP ที่ต้องการตรวจ\nmatches = [\n    p for p in PROJECT_DIR.iterdir()\n    if p.is_file()\n    and p.name in {\n        \"dog_skin_dataset_NewAdd5:23AM\",\n        \"dog_skin_dataset_NewAdd5:23AM.zip\",\n    }\n]\n\nif len(matches) != 1:\n    print(\"ไฟล์ที่มีอยู่:\")\n    for p in PROJECT_DIR.iterdir():\n        if p.is_file():\n            print(repr(p.name))\n    raise ValueError(\"ยังไม่พบชื่อไฟล์ตรงกัน ให้ดูรายชื่อด้านบน\")\n\nDATASET_ZIP = matches[0]\nprint(\"✅ ใช้ไฟล์:\", DATASET_ZIP.name)\n\nCLASSES = {\n    \"bacterial_dermatosis\",\n    \"demodicosis\",\n    \"dermatitis\",\n    \"fungal_infection\",\n    \"healthy\",\n    \"hypersensitivity\",\n}\n\nEXTS = {\n    \".jpg\", \".jpeg\", \".png\", \".webp\",\n    \".bmp\", \".tif\", \".tiff\"\n}\n\ncounts = Counter()\nunknown = []\n\nwith zipfile.ZipFile(DATASET_ZIP) as z:\n    for info in z.infolist():\n        p = PurePosixPath(info.filename)\n\n        if (\n            info.is_dir()\n            or p.suffix.lower() not in EXTS\n            or \"__MACOSX\" in p.parts\n            or p.name.startswith(\".\")\n        ):\n            continue\n\n        matched = {\n            part.lower()\n            for part in p.parts[:-1]\n            if part.lower() in CLASSES\n        }\n\n        if len(matched) == 1:\n            counts[next(iter(matched))] += 1\n        else:\n            unknown.append(info.filename)\n\ntable = pd.DataFrame([\n    {\"คลาส\": name, \"จำนวนภาพ\": counts[name]}\n    for name in sorted(CLASSES)\n])\n\nif unknown:\n    table.loc[len(table)] = [\"ยังระบุคลาสไม่ได้\", len(unknown)]\n\ntotal = int(table[\"จำนวนภาพ\"].sum())\ntable[\"สัดส่วน (%)\"] = (\n    table[\"จำนวนภาพ\"] / total * 100\n).round(2) if total else 0\n\ntable.loc[len(table)] = [\"รวมทั้งหมด\", total, 100.0 if total else 0]\n\nprint(\"ZIP ที่ตรวจ:\", DATASET_ZIP)\ndisplay(table)\n\nif unknown:\n    print(\"ตัวอย่างภาพที่ยังระบุคลาสไม่ได้:\")\n    for name in unknown[:10]:\n        print(name)",
+     "sourceSha": "46134e8e7494f06abce1cc478716fa82a9c6a0c02373e1bae9914908a04100c3",
+     "masked": false,
+     "parts": [
+      "import zipfile\nfrom pathlib import Path, PurePosixPath\nfrom collections import Counter\nimport pandas as pd\nfrom IPython.display import display\n\nPROJECT_DIR = Path(\n    \"/content/drive/MyDrive/dog_project/ICEDOG11 25 2026\"\n)\n\n# ถ้าเพิ่งสร้าง ZIP สำเร็จ ใช้ OUTPUT_ZIP ได้เลย\n# หรือแก้เป็นพาธ ZIP ที่ต้องการตรวจ\nmatches = [\n    p for p in PROJECT_DIR.iterdir()\n    if p.is_file()\n    and p.name in {\n        \"dog_skin_dataset_NewAdd5:23AM\",\n        \"dog_skin_dataset_NewAdd5:23AM.zip\",\n    }\n]\n\nif len(matches) != 1:\n    print(\"ไฟล์ที่มีอยู่:\")\n    for p in PROJECT_DIR.iterdir():\n        if p.is_file():\n            print(repr(p.name))\n    raise ValueError(\"ยังไม่พบชื่อไฟล์ตรงกัน ให้ดูรายชื่อด้านบน\")\n\nDATASET_ZIP = matches[0]\nprint(\"✅ ใช้ไฟล์:\", DATASET_ZIP.name)\n\nCLASSES = {\n    \"bacterial_dermatosis\",\n    \"demodicosis\",\n    \"dermatitis\",\n    \"fungal_infection\",\n    \"healthy\",\n    \"hypersensitivity\",\n}\n\nEXTS = {\n    \".jpg\", \".jpeg\", \".png\", \".webp\",\n    \".bmp\", \".tif\", \".tiff\"\n}\n\ncounts = Counter()\nunknown = []\n\nwith zipfile.ZipFile(DATASET_ZIP) as z:\n    for info in z.infolist():\n        p = PurePosixPath(info.filename)\n\n        if (\n            info.is_dir()\n            or p.suffix.lower() not in EXTS\n            or \"__MACOSX\" in p.parts\n            or p.name.startswith(\".\")\n        ):\n            continue\n\n        matched = {\n            part.lower()\n            for part in p.parts[:-1]\n            if part.lower() in CLASSES\n        }\n\n        if len(matched) == 1:\n            counts[next(iter(matched))] += 1\n        else:\n            unknown.append(info.filename)\n\ntable = pd.DataFrame([\n    {\"คลาส\": name, \"จำนวนภาพ\": counts[name]}\n    for name in sorted(CLASSES)\n])\n\nif unknown:\n    table.loc[len(table)] = [\"ยังระบุคลาสไม่ได้\", len(unknown)]\n\ntotal = int(table[\"จำนวนภาพ\"].sum())\ntable[\"สัดส่วน (%)\"] = (\n    table[\"จำนวนภาพ\"] / total * 100\n).round(2) if total else 0\n\ntable.loc[len(table)] = [\"รวมทั้งหมด\", total, 100.0 if total else 0]\n\nprint(\"ZIP ที่ตรวจ:\", DATASET_ZIP)\ndisplay(table)\n\nif unknown:\n    print(\"ตัวอย่างภาพที่ยังระบุคลาสไม่ได้:\")\n    for name in unknown[:10]:\n        print(name)"
+     ],
+     "lines": 93
+    }
+   ],
+   "outputs": [
+    {
+     "cell": "VSgqxxQDqvgy",
+     "index": 0,
+     "kind": "text",
+     "text": "✅ ใช้ไฟล์: dog_skin_dataset_NewAdd5:23AM.zip\nZIP ที่ตรวจ: /content/drive/MyDrive/dog_project/ICEDOG11 25 2026/dog_skin_dataset_NewAdd5:23AM.zip"
+    },
+    {
+     "cell": "VSgqxxQDqvgy",
+     "index": 1,
+     "kind": "table",
+     "head": [
+      [
+       "",
+       "คลาส",
+       "จำนวนภาพ",
+       "สัดส่วน (%)"
+      ]
+     ],
+     "rows": [
+      [
+       "0",
+       "bacterial_dermatosis",
+       "1446",
+       "9.28"
+      ],
+      [
+       "1",
+       "demodicosis",
+       "2272",
+       "14.58"
+      ],
+      [
+       "2",
+       "dermatitis",
+       "2198",
+       "14.10"
+      ],
+      [
+       "3",
+       "fungal_infection",
+       "4647",
+       "29.81"
+      ],
+      [
+       "4",
+       "healthy",
+       "3037",
+       "19.48"
+      ],
+      [
+       "5",
+       "hypersensitivity",
+       "1987",
+       "12.75"
+      ],
+      [
+       "6",
+       "รวมทั้งหมด",
+       "15587",
+       "100.00"
+      ]
+     ],
+     "plain": "                   คลาส  จำนวนภาพ  สัดส่วน (%)\n0  bacterial_dermatosis      1446         9.28\n1           demodicosis      2272        14.58\n2            dermatitis      2198        14.10\n3      fungal_infection      4647        29.81\n4               healthy      3037        19.48\n5      hypersensitivity      1987        12.75\n6            รวมทั้งหมด     15587       100.00"
+    }
+   ],
+   "skipped": [],
+   "withheld": []
+  }
+ },
+ "masked": []
+}
